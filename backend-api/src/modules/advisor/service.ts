@@ -138,7 +138,7 @@ export async function atRisk(advisor: AdvisorRow) {
 }
 
 export async function studentDetail(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
 ) {
   const student = await assertStudentAccess(actor, studentId);
@@ -154,7 +154,7 @@ export async function studentDetail(
 }
 
 export async function studentStanding(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
   term: Term,
 ) {
@@ -163,7 +163,7 @@ export async function studentStanding(
 }
 
 export async function studentEligibility(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
   term: Term,
   courseCodes?: string[],
@@ -177,7 +177,7 @@ export async function studentEligibility(
 }
 
 export async function studentGraduation(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
   term: Term,
 ) {
@@ -186,7 +186,7 @@ export async function studentGraduation(
 }
 
 export async function studentEarlyWarning(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
   term: Term,
 ) {
@@ -230,7 +230,7 @@ export async function review(
   return reviewPlan(planId, actorId, decision, feedback);
 }
 
-export async function notes(actorId: string, studentId: string, role: 'student' | 'advisor' | 'admin') {
+export async function notes(actorId: string, studentId: string, role: 'student' | 'advisor' | 'admin' | 'doctor') {
   const params: unknown[] = [studentId, actorId];
   const clause =
     role === 'admin'
@@ -406,7 +406,7 @@ export async function advisorEscalations(advisor: AdvisorRow, status?: string) {
 }
 
 export async function getStudentForActor(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
 ): Promise<StudentRow> {
   return assertStudentAccess(actor, studentId);

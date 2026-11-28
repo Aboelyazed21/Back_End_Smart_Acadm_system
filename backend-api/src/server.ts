@@ -71,6 +71,11 @@ process.on('uncaughtException', (error) => {
   void shutdown('uncaughtException');
 });
 
+import { sendDeadlineReminders } from './modules/quiz/service';
+
+const DEADLINE_REMINDER_INTERVAL_MS = 5 * 60_000;
+setInterval(() => { void sendDeadlineReminders().catch(() => undefined); }, DEADLINE_REMINDER_INTERVAL_MS);
+
 start().catch((error) => {
   logger.error({ err: error }, 'failed to start API');
   process.exit(1);

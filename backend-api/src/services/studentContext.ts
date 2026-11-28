@@ -57,7 +57,7 @@ export async function requireStudentById(studentId: string): Promise<StudentRow>
 
 /** Object-level authorisation: advisors may only access assigned students. */
 export async function assertStudentAccess(
-  actor: { id: string; role: 'student' | 'advisor' | 'admin' },
+  actor: { id: string; role: 'student' | 'advisor' | 'admin' | 'doctor' },
   studentId: string,
 ): Promise<StudentRow> {
   const student = await requireStudentById(studentId);

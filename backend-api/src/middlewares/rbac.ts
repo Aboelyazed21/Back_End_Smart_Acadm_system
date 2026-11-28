@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { AppError } from '../utils/errors';
 
-export function requireRole(...roles: Array<'student' | 'advisor' | 'admin'>) {
+export function requireRole(...roles: Array<'student' | 'advisor' | 'admin' | 'doctor'>) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
       next(AppError.unauthorized());

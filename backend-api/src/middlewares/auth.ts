@@ -7,7 +7,7 @@ import { AppError } from '../utils/errors';
 export interface AccessClaims {
   sub: string;
   email: string;
-  role: 'student' | 'advisor' | 'admin';
+  role: 'student' | 'advisor' | 'admin' | 'doctor';
   mcp: boolean;
   jti: string;
   iss: string;
@@ -19,7 +19,7 @@ export interface AccessClaims {
 export function signAccessToken(user: {
   id: string;
   email: string;
-  role: 'student' | 'advisor' | 'admin';
+  role: 'student' | 'advisor' | 'admin' | 'doctor';
   mustChangePassword: boolean;
 }): { token: string; expiresIn: number; jti: string } {
   const jti = crypto.randomUUID();
@@ -75,7 +75,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     req.user = {
       id: row.id,
       email: row.email,
-      role: row.role as 'student' | 'advisor' | 'admin',
+      role: row.role as 'student' | 'advisor' | 'admin' | 'doctor',
       mustChangePassword: row.must_change_password,
       tokenId: claims.jti,
     };

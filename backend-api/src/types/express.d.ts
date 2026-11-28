@@ -3,7 +3,7 @@ import 'express';
 export interface AuthUser {
   id: string;
   email: string;
-  role: 'student' | 'advisor' | 'admin';
+  role: 'student' | 'advisor' | 'admin' | 'doctor';
   mustChangePassword: boolean;
   tokenId: string;
 }
