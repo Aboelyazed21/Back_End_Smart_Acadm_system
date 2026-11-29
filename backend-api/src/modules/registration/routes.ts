@@ -101,6 +101,55 @@ registrationRouter.post(
   }),
 );
 
+/* ----------------------------------------------------- advisor offerings */
+
+const advisorOnly = requireRole('advisor');
+
+registrationRouter.get(
+  '/offerings/courses',
+  advisorOnly,
+  asyncHandler(async (_req, res) => {
+    res.json({ data: await service.listAllCourses() });
+  }),
+);
+
+registrationRouter.get(
+  '/offerings',
+  advisorOnly,
+  asyncHandler(async (req, res) => {
+    const term = typeof req.query.term === 'string' ? req.query.term : '';
+    const studentId = typeof req.query.studentId === 'string' ? req.query.studentId : undefined;
+    res.json({ data: await service.listAdvisorOfferings(req.user!.id, term, studentId) });
+  }),
+);
+
+registrationRouter.post(
+  '/offerings',
+  advisorOnly,
+  asyncHandler(async (req, res) => {
+    const body = parse(
+      z.object({
+        studentId: z.string().uuid(),
+        courseId: z.string().uuid(),
+        term: z.string().min(1).max(32),
+      }),
+      req.body ?? {},
+    );
+    await service.addOffering(req.user!.id, body);
+    res.status(201).end();
+  }),
+);
+
+registrationRouter.delete(
+  '/offerings/:id',
+  advisorOnly,
+  asyncHandler(async (req, res) => {
+    const { id } = parse(idParam, req.params);
+    await service.removeOffering(req.user!.id, id);
+    res.status(204).end();
+  }),
+);
+
 // standalone risk snapshot (admin or assigned advisor)
 registrationRouter.get(
   '/students/:studentId/risk',

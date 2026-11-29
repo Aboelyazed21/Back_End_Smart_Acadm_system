@@ -171,8 +171,13 @@ async function notifyAdminsAndAdvisor(
 
 /** --------------------------------------------------------------- student */
 
+/**
+ * Only courses the assigned advisor explicitly opened for registration for
+ * THIS student + term are shown. Nothing from the full multi-year catalogue.
+ */
 export async function listAvailableCourses(studentUserId: string, term: Term): Promise<CourseOption[]> {
   const student = await requireStudentByUserId(studentUserId);
+  if (!student.advisor_id) return [];
   return many<CourseOption>(
     `SELECT c.id, c.code, c.name_ar, c.name_en, c.credits, c.level_hint, c.term_hint,
             EXISTS (
@@ -188,13 +193,15 @@ export async function listAvailableCourses(studentUserId: string, term: Term): P
                WHERE r.student_id = $1 AND r.course_id = c.id AND r.term = $4 AND r.status = 'pending'
             ) AS already_requested
        FROM courses c
+       JOIN registration_offerings ro
+         ON ro.course_id = c.id AND ro.student_id = $1 AND ro.term = $4 AND ro.advisor_id = $5
       WHERE c.active AND c.deleted_at IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM enrollments e
            WHERE e.student_id = $1 AND e.course_id = c.id AND e.status = 'in_progress' AND e.term = $4
         )
       ORDER BY c.code`,
-    [student.id, term.academicYear, term.season, term.term],
+    [student.id, term.academicYear, term.season, term.term, student.advisor_id],
   );
 }
 
@@ -230,8 +237,19 @@ export async function submitRegistrationRequests(
       `SELECT id FROM courses WHERE id = ANY($1::uuid[]) AND active AND deleted_at IS NULL`,
       [courseIds],
     );
-    const validIds = courses.rows.map((c) => c.id);
-    if (validIds.length === 0) throw AppError.badRequest('INVALID_COURSE', 'Unknown course');
+    const activeIds = courses.rows.map((c) => c.id);
+    // only courses the assigned advisor opened for THIS student + term may be requested
+    const curated = await client.query<{ course_id: string }>(
+      `SELECT course_id::text FROM registration_offerings
+        WHERE student_id = $1 AND term = $2 AND course_id = ANY($3::uuid[])
+          AND advisor_id = (SELECT advisor_id FROM students WHERE id = $1)`,
+      [student.id, term.term, activeIds],
+    );
+    const curatedSet = new Set(curated.rows.map((c) => c.course_id));
+    const validIds = activeIds.filter((id) => curatedSet.has(id));
+    if (validIds.length === 0) {
+      throw AppError.badRequest('NOT_OFFERED', 'Course is not opened for registration by your advisor');
+    }
 
     const inserted: RegistrationRequestRow[] = [];
     for (const courseId of validIds) {
@@ -464,4 +482,99 @@ export function resolveTerm(value?: string): Term {
     week: 1,
     isFirstSemester: season === 'fall',
   };
+}
+
+/* ------------------------------------------------------------- offerings */
+
+export interface RegistrationOfferingRow {
+  id: string;
+  advisor_id: string;
+  student_id: string;
+  student_code: string;
+  student_name: string;
+  course_id: string;
+  course_code: string;
+  course_name_ar: string;
+  course_name_en: string;
+  credits: number;
+  term: string;
+  created_at: Date | string;
+}
+
+export interface CatalogCourse {
+  id: string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  credits: number;
+  level_hint: number;
+}
+
+async function requireAdvisor(actorUserId: string): Promise<{ id: string }> {
+  const advisor = await one<{ id: string }>('SELECT id FROM advisors WHERE user_id = $1', [actorUserId]);
+  if (!advisor) throw AppError.forbidden('No advisor profile is linked to this account');
+  return advisor;
+}
+
+export async function listAllCourses(): Promise<CatalogCourse[]> {
+  return many<CatalogCourse>(
+    `SELECT id, code, name_ar, name_en, credits, level_hint
+       FROM courses WHERE active AND deleted_at IS NULL ORDER BY code`,
+  );
+}
+
+export async function listAdvisorOfferings(
+  actorUserId: string,
+  term: string,
+  studentId?: string,
+): Promise<RegistrationOfferingRow[]> {
+  const advisor = await requireAdvisor(actorUserId);
+  const params: unknown[] = [advisor.id, term];
+  let clause = '';
+  if (studentId) {
+    params.push(studentId);
+    clause = `AND ro.student_id = $${params.length}`;
+  }
+  return many<RegistrationOfferingRow>(
+    `SELECT ro.id, ro.advisor_id::text AS advisor_id, ro.student_id::text AS student_id,
+            s.student_code, u.full_name AS student_name,
+            ro.course_id::text AS course_id, c.code AS course_code, c.name_ar AS course_name_ar,
+            c.name_en AS course_name_en, c.credits, ro.term, ro.created_at
+       FROM registration_offerings ro
+       JOIN students s ON s.id = ro.student_id
+       JOIN users u ON u.id = s.user_id
+       JOIN courses c ON c.id = ro.course_id
+      WHERE ro.advisor_id = $1 AND ro.term = $2 ${clause}
+      ORDER BY c.code, s.student_code`,
+    params,
+  );
+}
+
+export async function addOffering(
+  actorUserId: string,
+  input: { studentId: string; courseId: string; term: string },
+): Promise<void> {
+  const advisor = await requireAdvisor(actorUserId);
+  const student = await requireStudentById(input.studentId);
+  if (student.advisor_id !== advisor.id) throw AppError.forbidden('Student is not assigned to you');
+  const course = await one<{ id: string }>(
+    `SELECT id FROM courses WHERE id = $1 AND active AND deleted_at IS NULL`,
+    [input.courseId],
+  );
+  if (!course) throw AppError.badRequest('INVALID_COURSE', 'Unknown course');
+  await query(
+    `INSERT INTO registration_offerings (advisor_id, student_id, course_id, term)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (student_id, course_id, term) DO NOTHING`,
+    [advisor.id, input.studentId, input.courseId, input.term],
+  );
+}
+
+export async function removeOffering(actorUserId: string, offeringId: string): Promise<void> {
+  const advisor = await requireAdvisor(actorUserId);
+  const res = await query(
+    `DELETE FROM registration_offerings WHERE id = $1 AND advisor_id = $2`,
+    [offeringId, advisor.id],
+  );
+  if (res.rowCount === 0) throw AppError.notFound('Offering not found');
 }
