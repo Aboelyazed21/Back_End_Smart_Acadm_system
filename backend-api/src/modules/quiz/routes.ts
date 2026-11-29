@@ -154,6 +154,11 @@ quizRouter.get('/:id/stats', doctor, asyncHandler(async (req, res) => {
   res.json({ data: await service.quizStats(req.user!.id, id) });
 }));
 
+quizRouter.get('/:id/students', doctor, asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  res.json({ data: await service.listDoctorQuizStudentSummary(req.user!.id, id) });
+}));
+
 quizRouter.get('/:id', doctor, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   res.json({ data: await service.getDoctorQuiz(req.user!.id, id) });

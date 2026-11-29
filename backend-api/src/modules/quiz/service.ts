@@ -719,6 +719,8 @@ export async function quizStats(userId: string, quizId: string) {
        (SELECT count(*) FROM quiz_attempts WHERE quiz_id = $1 AND status = 'submitted')::int AS submitted,
        (SELECT count(*) FROM quiz_attempts WHERE quiz_id = $1 AND status = 'expired')::int AS expired,
        (SELECT count(DISTINCT student_id) FROM quiz_attempts WHERE quiz_id = $1 AND status = 'submitted')::int AS unique_students,
+       (SELECT count(DISTINCT student_id) FROM quiz_attempts WHERE quiz_id = $1)::int AS unique_entered,
+       (SELECT count(*) FROM quiz_attempts WHERE quiz_id = $1)::int AS total_attempts,
        (SELECT round(avg(percentage)::numeric, 2)::text FROM quiz_attempts WHERE quiz_id = $1 AND status = 'submitted') AS avg_percentage,
        (SELECT round(avg(score)::numeric, 2)::text FROM quiz_attempts WHERE quiz_id = $1 AND status = 'submitted') AS avg_score,
        (SELECT max(percentage)::text FROM quiz_attempts WHERE quiz_id = $1 AND status = 'submitted') AS max_percentage,
@@ -730,6 +732,30 @@ export async function quizStats(userId: string, quizId: string) {
   return row;
 }
 
+/** One row per student: attempts, best score, latest activity. */
+export async function listDoctorQuizStudentSummary(userId: string, quizId: string) {
+  const doctor = await getDoctorForUser(userId);
+  const quiz = await one<{ created_by_doctor_id: string }>('SELECT created_by_doctor_id FROM quizzes WHERE id = $1', [quizId]);
+  if (!quiz) throw AppError.notFound('Quiz not found');
+  if (quiz.created_by_doctor_id !== doctor.id) throw AppError.forbidden();
+  return many(
+    `SELECT s.id AS student_id, s.student_code, u.full_name, u.email,
+            count(a.id)::int AS attempts,
+            count(a.id) FILTER (WHERE a.status = 'submitted')::int AS submitted,
+            bool_or(a.passed) FILTER (WHERE a.status = 'submitted') AS passed,
+            round(max(a.score) FILTER (WHERE a.status = 'submitted')::numeric, 2)::text AS best_score,
+            round(max(a.percentage) FILTER (WHERE a.status = 'submitted')::numeric, 2)::text AS best_percentage,
+            max(a.total_marks) FILTER (WHERE a.status = 'submitted')::text AS total_marks,
+            max(a.submitted_at) AS last_submitted_at
+       FROM quiz_attempts a
+       JOIN students s ON s.id = a.student_id
+       JOIN users u ON u.id = s.user_id
+      WHERE a.quiz_id = $1
+      GROUP BY s.id, s.student_code, u.full_name, u.email
+      ORDER BY u.full_name`,
+    [quizId],
+  );
+}
 
 /** Send "upcoming deadline" reminders for quizzes ending within 24h. */
 export async function sendDeadlineReminders(): Promise<number> {
