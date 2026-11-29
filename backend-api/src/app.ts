@@ -16,6 +16,7 @@ import { studentRouter } from './modules/student/routes';
 import { doctorRouter } from './modules/doctor/routes';
 import { adminDoctorsRouter } from './modules/doctor/adminRoutes';
 import { quizRouter } from './modules/quiz/routes';
+import { registrationRouter } from './modules/registration/routes';
 import { docsRouter } from './docs';
 import { healthRouter } from './routes/health';
 
@@ -96,6 +97,7 @@ export function createApp(): Express {
 app.use('/api/admin', adminRouter);
 app.use('/api/doctor', doctorRouter);
 app.use('/api/quizzes', quizRouter);
+app.use('/api/registration', registrationRouter);
   app.use('/api/chat', chatRouter);
 
   app.use(notFoundHandler);
