@@ -309,16 +309,32 @@ export async function listStudentQuizzes(userId: string) {
             c.code AS course_code, c.name_ar AS course_name_ar, c.name_en AS course_name_en,
             (SELECT count(*)::int FROM quiz_questions WHERE quiz_id = q.id) AS question_count,
             (SELECT count(*)::int FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1 AND status IN ('submitted','expired')) AS attempts_used,
-            (SELECT count(*)::int FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1 AND status = 'in_progress') AS in_progress
+            (SELECT count(*)::int FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1 AND status = 'in_progress') AS in_progress,
+            (SELECT count(*)::int FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1 AND status = 'submitted') AS my_submitted,
+            (SELECT round(max(score) FILTER (WHERE status = 'submitted')::numeric, 2)::text FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1) AS my_best_score,
+            (SELECT round(max(percentage) FILTER (WHERE status = 'submitted')::numeric, 2)::text FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1) AS my_best_percentage,
+            (SELECT bool_or(passed) FILTER (WHERE status = 'submitted') FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1) AS my_passed
        FROM quizzes q JOIN courses c ON c.id = q.course_id
       WHERE q.status = 'published'
         AND EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = $1 AND e.course_id = q.course_id AND e.status <> 'withdrawn')
       ORDER BY q.starts_at ASC`,
     [studentId],
-  ).then((rows) => rows.map((r) => ({
-    ...r,
-    can_start: r.attempts_used < r.attempts_allowed && now >= r.starts_at && now <= r.ends_at,
-  })));
+  ).then((rows) => rows.map((r) => {
+    // Score is revealed to the student only if they submitted AND result visibility allows.
+    const scoreVisible =
+      (r.my_submitted ?? 0) > 0 &&
+      r.result_visibility !== 'hidden' &&
+      (r.result_visibility === 'immediate' ||
+        (r.result_visibility === 'after_end' && now >= r.ends_at));
+    return {
+      ...r,
+      can_start: r.attempts_used < r.attempts_allowed && now >= r.starts_at && now <= r.ends_at,
+      score_visible: scoreVisible,
+      my_best_score: scoreVisible ? r.my_best_score : null,
+      my_best_percentage: scoreVisible ? r.my_best_percentage : null,
+      my_passed: scoreVisible ? r.my_passed : null,
+    };
+  }));
 }
 
 async function safeQuestions(quizId: string, randomize: boolean) {
