@@ -5,7 +5,7 @@ import { createNotification } from '../../services/notifications';
 import { notify } from '../../services/escalations';
 import { getDoctorByUserId, isDoctorAssigned, type DoctorRow } from '../doctor/service';
 
-export type QuestionType = 'mcq' | 'true_false';
+export type QuestionType = 'mcq' | 'true_false' | 'short_answer';
 
 export interface QuestionInput {
   type: QuestionType;
@@ -16,6 +16,9 @@ export interface QuestionInput {
   options?: Array<{ body: string; isCorrect: boolean }>;
   // True/False:
   correctAnswer?: boolean;
+  // Short answer: accepted keywords / model-answer variants; auto-graded by keyword matching.
+  acceptedAnswers?: string[];
+  keywordMode?: 'any' | 'all';
 }
 
 export interface QuizInput {
@@ -70,6 +73,10 @@ function validateQuestion(q: QuestionInput): void {
     if (correct !== 1) throw AppError.badRequest('QUESTION_CORRECT', 'Exactly one correct answer must be defined');
   } else if (q.type === 'true_false') {
     if (typeof q.correctAnswer !== 'boolean') throw AppError.badRequest('QUESTION_CORRECT', 'correctAnswer (boolean) is required');
+  } else if (q.type === 'short_answer') {
+    const accepted = (q.acceptedAnswers ?? []).map((s) => s.trim()).filter(Boolean);
+    if (accepted.length === 0) throw AppError.badRequest('QUESTION_KEYWORDS', 'Short-answer questions need at least one accepted keyword / model answer');
+    if (q.keywordMode && q.keywordMode !== 'any' && q.keywordMode !== 'all') throw AppError.badRequest('KEYWORD_MODE', 'keywordMode must be any or all');
   }
 }
 
@@ -100,7 +107,7 @@ async function loadDoctorQuiz(quizId: string) {
   const quiz = await one<Record<string, unknown>>('SELECT * FROM quizzes WHERE id = $1', [quizId]);
   if (!quiz) throw AppError.notFound('Quiz not found');
   const questions = await many(
-    `SELECT id, question_type, body, marks, explanation, order_index FROM quiz_questions WHERE quiz_id = $1 ORDER BY order_index`,
+    `SELECT id, question_type, body, marks, explanation, order_index, accepted_answers, keyword_mode FROM quiz_questions WHERE quiz_id = $1 ORDER BY order_index`,
     [quizId],
   );
   const withOptions = await Promise.all(
@@ -208,10 +215,13 @@ async function insertQuestions(
 ): Promise<void> {
   let index = 0;
   for (const q of questions) {
+    const acceptedAnswers =
+      q.type === 'short_answer' ? (q.acceptedAnswers ?? []).map((s) => s.trim()).filter(Boolean) : [];
+    const keywordMode = q.keywordMode === 'all' ? 'all' : 'any';
     const created = await client.query<{ id: string }>(
-      `INSERT INTO quiz_questions (quiz_id, question_type, body, marks, explanation, order_index)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [quizId, q.type, q.body.trim(), q.marks, q.explanation ?? null, index++],
+      `INSERT INTO quiz_questions (quiz_id, question_type, body, marks, explanation, order_index, accepted_answers, keyword_mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id`,
+      [quizId, q.type, q.body.trim(), q.marks, q.explanation ?? null, index++, JSON.stringify(acceptedAnswers), keywordMode],
     );
     const questionId = created.rows[0]!.id;
 
@@ -223,10 +233,11 @@ async function insertQuestions(
           [questionId, option.body.trim(), option.isCorrect, optionIndex++],
         );
       }
-    } else {
+    } else if (q.type === 'true_false') {
       await client.query(`INSERT INTO quiz_options (question_id, body, is_correct, order_index) VALUES ($1,'True',$2,0)`, [questionId, q.correctAnswer === true]);
       await client.query(`INSERT INTO quiz_options (question_id, body, is_correct, order_index) VALUES ($1,'False',$2,1)`, [questionId, q.correctAnswer === false]);
     }
+    // short_answer: no options; graded by keyword matching against accepted_answers.
   }
 }
 
@@ -253,6 +264,7 @@ async function setQuizStatus(userId: string, quizId: string, status: 'draft' | '
          (SELECT count(*)::text FROM quiz_questions WHERE quiz_id = $1) AS questions,
          (SELECT count(*)::text FROM quiz_questions q
             WHERE q.quiz_id = $1
+              AND q.question_type <> 'short_answer'
               AND (SELECT count(*) FROM quiz_options o WHERE o.question_id = q.id AND o.is_correct) <> 1) AS missing_correct,
          (SELECT total_marks::text FROM quizzes WHERE id = $1) AS total_marks`,
       [quizId],
@@ -420,6 +432,41 @@ export async function startAttempt(userId: string, quizId: string) {
   };
 }
 
+// --------------------------------------------------- keyword matching ----
+
+/** Normalize text for keyword matching: lowercase, strip diacritics/tatweel,
+ *  fold Arabic letter variants, unify punctuation/spacing. */
+export function normalizeAnswerText(input: string): string {
+  return input
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // harakat + tatweel
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627') // alef variants -> ا
+    .replace(/\u0629/g, '\u0647') // taa marbuta -> ه
+    .replace(/\u0649/g, '\u064A') // alef maqsura -> ي
+    .replace(/[\u0643]/g, '\u0643') // kaf (noop, keep)
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ') // punctuation -> space
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function keywordPresent(normalizedAnswer: string, keyword: string): boolean {
+  const k = normalizeAnswerText(keyword);
+  if (!k) return false;
+  return normalizedAnswer.includes(k);
+}
+
+/** Short-answer grading. mode 'any' = at least one accepted keyword/answer
+ *  present; 'all' = every listed keyword present. */
+export function matchShortAnswer(answer: string, accepted: string[], mode: 'any' | 'all'): boolean {
+  const list = accepted.map((s) => s.trim()).filter(Boolean);
+  if (list.length === 0) return false;
+  const normalized = normalizeAnswerText(answer);
+  if (!normalized) return false;
+  if (mode === 'all') return list.every((k) => keywordPresent(normalized, k));
+  return list.some((k) => keywordPresent(normalized, k));
+}
+
 interface SubmittedAnswer {
   questionId: string;
   selectedOptionId?: string | null;
@@ -452,8 +499,11 @@ export async function submitAttempt(userId: string, attemptId: string, answers: 
     }
 
     // Questions + correct options (server side only).
-    const questions = await client.query<{ id: string; marks: string; question_type: string }>(
-      `SELECT id, marks::text, question_type FROM quiz_questions WHERE quiz_id = $1`,
+    const questions = await client.query<{
+      id: string; marks: string; question_type: string;
+      accepted_answers: unknown; keyword_mode: string | null;
+    }>(
+      `SELECT id, marks::text, question_type, accepted_answers, keyword_mode FROM quiz_questions WHERE quiz_id = $1`,
       [attempt.quiz_id],
     );
     const questionIds = new Set(questions.rows.map((q) => q.id));
@@ -496,8 +546,15 @@ export async function submitAttempt(userId: string, attemptId: string, answers: 
       total += marks;
       const answer = answerByQuestion.get(q.id);
       const selectedOptionId = answer?.selectedOptionId ?? null;
-      const correct = correctByQuestion.get(q.id);
-      const isCorrect = selectedOptionId != null && correct != null && selectedOptionId === correct;
+      let isCorrect: boolean;
+      if (q.question_type === 'short_answer') {
+        const accepted = Array.isArray(q.accepted_answers) ? (q.accepted_answers as string[]) : [];
+        const mode = q.keyword_mode === 'all' ? 'all' : 'any';
+        isCorrect = matchShortAnswer(answer?.answerText ?? '', accepted, mode);
+      } else {
+        const correct = correctByQuestion.get(q.id);
+        isCorrect = selectedOptionId != null && correct != null && selectedOptionId === correct;
+      }
       const marksAwarded = isCorrect ? marks : 0;
       score += marksAwarded;
       answerRows.push({
@@ -572,6 +629,7 @@ export async function submitAttempt(userId: string, attemptId: string, answers: 
 async function loadReview(attemptId: string) {
   const answers = await many(
     `SELECT q.id AS question_id, q.question_type, q.body, q.marks::text AS marks, q.explanation,
+            q.accepted_answers, q.keyword_mode,
             sa.selected_option_id, sa.answer_text, sa.is_correct, sa.marks_awarded::text AS marks_awarded
        FROM quiz_questions q
        LEFT JOIN student_answers sa ON sa.question_id = q.id AND sa.attempt_id = $1

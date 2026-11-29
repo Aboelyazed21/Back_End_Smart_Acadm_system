@@ -18,12 +18,14 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 
 const optionSchema = z.object({ body: z.string().min(1).max(2000), isCorrect: z.boolean() });
 const questionSchema = z.object({
-  type: z.enum(['mcq', 'true_false']),
+  type: z.enum(['mcq', 'true_false', 'short_answer']),
   body: z.string().min(1).max(4000),
   marks: z.coerce.number().nonnegative().max(1000),
   explanation: z.string().max(4000).optional(),
   options: z.array(optionSchema).max(20).optional(),
   correctAnswer: z.boolean().optional(),
+  acceptedAnswers: z.array(z.string().min(1).max(500)).max(50).optional(),
+  keywordMode: z.enum(['any', 'all']).optional(),
 });
 
 const quizSchema = z.object({
