@@ -189,6 +189,30 @@ export async function ask(
   );
   await one('UPDATE chat_sessions SET updated_at = now() WHERE id = $1', [sessionId]);
 
+  // Very low retrieval confidence means the text was not a bylaw question at all
+  // (gibberish, off-topic, too vague): ask to rephrase instead of opening a ticket.
+  const unclear = result.escalate && result.escalate_reason === 'LOW_CONFIDENCE' && result.confidence < 0.26;
+  if (unclear) {
+    result = {
+      answer:
+        lang === 'ar'
+          ? 'ما فهمتش سؤالك. ممكن توضحه أكتر؟ تقدر تسألني عن اللائحة أو معدلك أو خطتك الدراسية.'
+          : 'I did not understand your question. Could you rephrase it? You can ask about the bylaws, your GPA, or your study plan.',
+      answer_language: lang,
+      citations: [],
+      confidence: result.confidence,
+      escalate: false,
+      escalate_reason: 'UNCLEAR_QUESTION',
+      flags: ['UNCLEAR_QUESTION'],
+    };
+    await one('UPDATE chat_messages SET content = $2, citations = $3, escalated = false WHERE id = $1', [
+      assistant?.id,
+      result.answer,
+      '[]',
+    ]);
+    if (assistant) Object.assign(assistant, { content: result.answer, citations: [], escalated: false });
+  }
+
   let escalation: EscalationRow | null = null;
   // Escalations are student-bound by schema: only a student-owned low-confidence
   // answer opens a ticket. Advisors/admins see the flag and handle it themselves.

@@ -224,12 +224,20 @@ def _facts(data: RegulationData) -> list[dict[str, Any]]:
     ]
 
 
+def _key_in(key: str, q: str) -> bool:
+    """Arabic keys match as substrings (clitics attach); Latin/digit keys only as whole words."""
+    k = key.lower()
+    if re.search(r"[\u0600-\u06FF]", k):
+        return k in q
+    return re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", q) is not None
+
+
 def _match_fact(data: RegulationData, question: str) -> dict[str, Any] | None:
     q = question.lower()
     best = None
     best_score = 0
     for fact in _facts(data):
-        score = sum(1 for key in fact["keys"] if key.lower() in q)
+        score = sum(1 for key in fact["keys"] if _key_in(key, q))
         if score > best_score:
             best = fact
             best_score = score
