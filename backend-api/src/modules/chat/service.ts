@@ -87,7 +87,7 @@ export async function ask(
       ORDER BY created_at DESC LIMIT 8`,
     [sessionId],
   );
-  const history = prior.reverse().map((row) => ({ role: row.role, content: row.content }));
+  const _history = prior.reverse().map((row) => ({ role: row.role, content: row.content }));
   const userMessage = await one<Record<string, unknown>>(
     `INSERT INTO chat_messages (session_id, role, content) VALUES ($1,'user',$2) RETURNING *`,
     [sessionId, cleaned],
@@ -101,7 +101,6 @@ export async function ask(
       // from the regulation only, without personalisation.
       student_id: actor.student?.id ?? null,
       term: termToEngine(term),
-      history,
     });
   } catch (error) {
     // Keep the conversation recoverable but never fabricate an answer.
