@@ -564,6 +564,7 @@ export async function explainPlan(planId: string) {
   const payload = (plan.engine_payload ?? {}) as {
     excluded?: Array<{
       course_code?: string;
+      details?: { course_code?: string };
       reason_ar?: string;
       reason_en?: string;
       rule_code?: string;
@@ -593,7 +594,7 @@ export async function explainPlan(planId: string) {
     };
   });
   const excluded = (payload.excluded ?? []).map((d) => ({
-    course_code: d.course_code,
+    course_code: d.course_code ?? d.details?.course_code,
     why_ar: d.reason_ar,
     why_en: d.reason_en,
     conflict: (d.flags ?? []).some((f) => /CONFLICT|CLASH/i.test(f)),
