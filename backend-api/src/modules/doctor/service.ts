@@ -22,13 +22,13 @@ const DOCTOR_SELECT = `
 
 export async function getDoctorByUserId(userId: string): Promise<DoctorRow> {
   const row = await one<DoctorRow>(`${DOCTOR_SELECT} WHERE d.user_id = $1`, [userId]);
-  if (!row) throw AppError.notFound('Doctor profile not found');
+  if (!row) throw AppError.notFound('Lecturer profile not found');
   return row;
 }
 
 export async function getDoctorById(id: string): Promise<DoctorRow> {
   const row = await one<DoctorRow>(`${DOCTOR_SELECT} WHERE d.id = $1`, [id]);
-  if (!row) throw AppError.notFound('Doctor not found');
+  if (!row) throw AppError.notFound('Lecturer not found');
   return row;
 }
 
@@ -99,10 +99,10 @@ export async function createDoctor(input: {
       userId,
       'doctor_created',
       'تم إنشاء حسابك',
-      'تم إنشاء حساب دكتور لك. سيصلك إسناد المواد بعد أن يُديرها المشرف.',
+      'تم إنشاء حساب محاضر لك. سيصلك إسناد المواد بعد أن يُديرها المشرف.',
     );
     for (const adminId of adminIds) {
-      await createNotification(adminId, 'doctor_created', 'تم إنشاء دكتور جديد', `تم إنشاء حساب الدكتور ${input.fullName}.`);
+      await createNotification(adminId, 'doctor_created', 'تم إنشاء محاضر جديد', `تم إنشاء حساب المحاضر ${input.fullName}.`);
     }
     return doctor;
   });
@@ -114,7 +114,7 @@ export async function updateDoctor(
 ): Promise<DoctorRow> {
   return withTransaction(async (client) => {
     const current = await client.query<{ user_id: string }>('SELECT user_id FROM doctors WHERE id = $1', [id]);
-    if (!current.rows[0]) throw AppError.notFound('Doctor not found');
+    if (!current.rows[0]) throw AppError.notFound('Lecturer not found');
     const userId = current.rows[0]!.user_id;
 
     const userSets: string[] = [];
@@ -162,7 +162,7 @@ export async function deleteDoctor(id: string): Promise<void> {
   // (users.deleted_at + ON DELETE SET NULL is not permitted), so deletion is
   // a soft delete: the account is disabled, login is blocked, data is kept.
   const current = await one<{ user_id: string }>('SELECT user_id FROM doctors WHERE id = $1', [id]);
-  if (!current) throw AppError.notFound('Doctor not found');
+  if (!current) throw AppError.notFound('Lecturer not found');
   await query(`UPDATE users SET deleted_at = now(), status = 'inactive', updated_at = now() WHERE id = $1`, [current.user_id]);
 }
 
@@ -206,4 +206,60 @@ async function verifyCourseIds(client: QueryClient, courseIds: string[]): Promis
   );
   if (result.rows.length !== unique.length) throw AppError.badRequest('UNKNOWN_COURSE', 'One or more courses do not exist');
   return result.rows.map((r) => r.id);
+}
+
+export interface CourseStudentRow {
+  studentId: string;
+  studentCode: string;
+  fullName: string;
+  program: string;
+  level: number;
+  enrollmentStatus: string;
+  term: string;
+}
+
+/**
+ * Students enrolled in one of the doctor's own courses for a term.
+ * Privacy: only identity and enrollment fields are exposed (no CGPA, grades, email or phone).
+ */
+export async function listCourseStudents(doctorId: string, courseId: string, term: string) {
+  if (!(await isDoctorAssigned(doctorId, courseId))) {
+    throw AppError.forbidden('This course is not assigned to you');
+  }
+  const course = await one<{ id: string; code: string; name_ar: string; name_en: string }>(
+    'SELECT id, code, name_ar, name_en FROM courses WHERE id = $1',
+    [courseId],
+  );
+  const students = await many<{
+    student_id: string; student_code: string; full_name: string; program: string; level: number; status: string; term: string;
+  }>(
+    `SELECT s.id AS student_id, s.student_code, u.full_name, s.program, s.level, e.status, e.term
+       FROM enrollments e
+       JOIN students s ON s.id = e.student_id
+       JOIN users u ON u.id = s.user_id
+      WHERE e.course_id = $1 AND e.term = $2 AND e.status <> 'withdrawn'
+      ORDER BY s.student_code`,
+    [courseId, term],
+  );
+  const terms = await many<{ term: string }>(
+    'SELECT DISTINCT term FROM enrollments WHERE course_id = $1 ORDER BY term DESC',
+    [courseId],
+  );
+  return {
+    course,
+    term,
+    availableTerms: terms.map((t) => t.term),
+    count: students.length,
+    students: students.map(
+      (r): CourseStudentRow => ({
+        studentId: r.student_id,
+        studentCode: r.student_code,
+        fullName: r.full_name,
+        program: r.program,
+        level: r.level,
+        enrollmentStatus: r.status,
+        term: r.term,
+      }),
+    ),
+  };
 }
