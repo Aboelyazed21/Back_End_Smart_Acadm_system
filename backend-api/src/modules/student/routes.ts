@@ -49,6 +49,7 @@ studentRouter.post('/whatif/major-switch', validate({ body: majorSwitchSchema })
 studentRouter.get('/plans', controller.listMyPlans);
 studentRouter.post('/plans', validate({ body: generatePlanSchema }), controller.generatePlan);
 studentRouter.get('/plans/:id', validate({ params: planIdParamSchema }), controller.getMyPlan);
+studentRouter.get('/plans/:id/explanation', validate({ params: planIdParamSchema }), controller.explainMyPlan);
 studentRouter.post('/plans/:id/submit', validate({ params: planIdParamSchema }), controller.submitMyPlan);
 studentRouter.get(
   '/plans/:id/export',

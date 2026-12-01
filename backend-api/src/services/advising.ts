@@ -270,6 +270,9 @@ export async function generateDraftPlan(
           JSON.stringify({
             load_decision: plan.load_decision,
             excluded: plan.excluded,
+            item_sources: Object.fromEntries(
+              plan.items.map((item) => [item.course_code, { source: item.source, priority: item.priority }]),
+            ),
             max_credits: plan.max_credits,
             load_anomaly_ids: plan.load_anomaly_ids ?? [],
           }),
@@ -506,4 +509,111 @@ export async function simulateGpa(
     simulated: attempts,
     future_cgpa_target: futureCgpaTarget ?? null,
   });
+}
+
+
+type Bi = { ar: string; en: string };
+
+function sourceExplanation(source: string | undefined): Bi {
+  const s = source ?? '';
+  if (s === 'failed_course') {
+    return {
+      ar: 'أُضيف لأنك رسبت فيه سابقاً، والإعادة لها أولوية قصوى (تُحتسب الدرجة بحد أقصى B).',
+      en: 'Added because you failed it before. Retakes get top priority (the repeat grade is capped at B).',
+    };
+  }
+  if (s === 'critical_path') {
+    return {
+      ar: 'أُضيف لأنه متطلب سابق لمقررات أخرى في خطتك، فتأخيره يؤخر تخرجك.',
+      en: 'Added because other courses in your plan depend on it as a prerequisite, so delaying it would delay graduation.',
+    };
+  }
+  if (s === 'recommended_plan') {
+    return {
+      ar: 'أُضيف لأنه ضمن الخطة الدراسية الموصى بها لمستواك.',
+      en: 'Added because it is part of the recommended study plan for your level.',
+    };
+  }
+  if (s.startsWith('elective:')) {
+    return {
+      ar: 'أُضيف لاستيفاء مجموعة المقررات الاختيارية المطلوبة للتخرج.',
+      en: 'Added to satisfy a required elective group for graduation.',
+    };
+  }
+  if (s === 'field_training_summer') {
+    return {
+      ar: 'أُضيف لأن التدريب الميداني متاح لك ويُسمح به في الفصل الصيفي.',
+      en: 'Added because field training is available to you and allowed in the summer.',
+    };
+  }
+  if (s === 'fill') {
+    return {
+      ar: 'أُضيف لاستكمال العبء الدراسي المسموح لك بعد المقررات الأهم.',
+      en: 'Added to use the remaining credit load allowed for you after the higher-priority courses.',
+    };
+  }
+  return {
+    ar: 'أُضيف لأن القواعد اللائحية تسمح بتسجيله لك في هذا الفصل.',
+    en: 'Added because the bylaw rules allow you to register it this term.',
+  };
+}
+
+/** Plain-language, deterministic explanation of a stored plan. No LLM: it only restates the engine's decisions. */
+export async function explainPlan(planId: string) {
+  const { plan, items } = await getPlan(planId);
+  const payload = (plan.engine_payload ?? {}) as {
+    excluded?: Array<{
+      course_code?: string;
+      reason_ar?: string;
+      reason_en?: string;
+      rule_code?: string;
+      article?: string;
+      page?: string;
+      flags?: string[];
+    }>;
+    item_sources?: Record<string, { source: string; priority: number }>;
+    load_decision?: { reason_ar?: string; reason_en?: string; rule_code?: string; article?: string };
+    max_credits?: number;
+  };
+  const included = (items as Array<Record<string, unknown>>).map((item) => {
+    const code = String(item.course_code);
+    const meta = payload.item_sources?.[code];
+    const why = sourceExplanation(meta?.source);
+    return {
+      course_code: code,
+      name_ar: item.name_ar,
+      name_en: item.name_en,
+      credits: item.credits,
+      kind: meta?.source ?? null,
+      why_ar: why.ar,
+      why_en: why.en,
+      rule: { code: item.rule_code, article: item.article, page: item.page },
+      engine_reason_ar: item.reason_ar,
+      engine_reason_en: item.reason_en,
+    };
+  });
+  const excluded = (payload.excluded ?? []).map((d) => ({
+    course_code: d.course_code,
+    why_ar: d.reason_ar,
+    why_en: d.reason_en,
+    conflict: (d.flags ?? []).some((f) => /CONFLICT|CLASH/i.test(f)),
+    rule: { code: d.rule_code, article: d.article, page: d.page },
+  }));
+  return {
+    plan_id: planId,
+    status: plan.status,
+    total_credits: plan.total_credits,
+    max_credits: payload.max_credits ?? null,
+    load: payload.load_decision
+      ? {
+          why_ar: payload.load_decision.reason_ar,
+          why_en: payload.load_decision.reason_en,
+          rule: { code: payload.load_decision.rule_code, article: payload.load_decision.article },
+        }
+      : null,
+    included,
+    excluded,
+    note_ar: 'القرار النهائي لمحرك القواعد والمرشد الأكاديمي؛ هذا الشرح للتوضيح فقط.',
+    note_en: 'The final decision belongs to the rule engine and your advisor; this explanation is informational only.',
+  };
 }

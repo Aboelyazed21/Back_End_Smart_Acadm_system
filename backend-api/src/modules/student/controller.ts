@@ -17,6 +17,7 @@ import {
   evaluateBulk,
   evaluateCourse,
   generateDraftPlan,
+  explainPlan,
   getPlan,
   graduationAuditFor,
   listPlans,
@@ -203,6 +204,16 @@ export const getMyPlan = asyncHandler(async (req: Request, res: Response) => {
     throw AppError.notFound('Study plan not found');
   }
   res.json({ data: result });
+});
+
+export const explainMyPlan = asyncHandler(async (req: Request, res: Response) => {
+  const student = await currentStudent(req);
+  const owned = await one<{ id: string }>('SELECT id FROM study_plans WHERE id = $1 AND student_id = $2', [
+    req.params.id!,
+    student.id,
+  ]);
+  if (!owned) throw AppError.notFound('Study plan not found');
+  res.json({ data: await explainPlan(req.params.id!) });
 });
 
 export const submitMyPlan = asyncHandler(async (req: Request, res: Response) => {

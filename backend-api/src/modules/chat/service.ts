@@ -6,6 +6,7 @@ import { StudentRow } from '../../services/studentContext';
 import { createEscalation, EscalationRow } from '../../services/escalations';
 import { Term, termToEngine } from '../../services/term';
 import { writeAudit } from '../../utils/audit';
+import { explainPlan, standingFor } from '../../services/advising';
 
 interface RagResult {
   answer: string;
@@ -65,6 +66,68 @@ export async function getSession(actor: ChatActor, sessionId: string) {
   return { session, messages };
 }
 
+const PERSONAL_STANDING = /(معدل|المعدل|gpa|cgpa|sgpa|انذار|إنذار|الانذار|ملاحظة أكاديمية|probation|standing|ساعات (ال)?(منجز|ناجح)|مستواي|my level)/i;
+const PERSONAL_PLAN = /(خطتي|الخطة|خطه|لماذا (اضيف|أضيف|اتضاف|تم اضافة)|ليه (اتضاف|ضاف)|why.*(plan|added|course)|my plan|explain.*plan)/i;
+const MINE = /(\bmy\b|\bI\b|\bme\b|\bmine\b|لي\b|عندي|معدلي|خطتي|مستواي|وضعي|أنا|انا|ليا|بتاعي)/i;
+
+/** Answers from the student's OWN record via the rule engine. Never reads another student; never uses an LLM. */
+async function personalAnswer(
+  student: StudentRow,
+  question: string,
+  term: Term,
+  lang: 'ar' | 'en',
+): Promise<RagResult | null> {
+  if (!MINE.test(question)) return null;
+  const ar = lang === 'ar';
+  if (PERSONAL_PLAN.test(question)) {
+    const latest = await one<{ id: string }>(
+      'SELECT id FROM study_plans WHERE student_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [student.id],
+    );
+    if (!latest) {
+      return {
+        answer: ar
+          ? 'ليس لديك خطة دراسية بعد. أنشئ مسودة خطة من صفحة الخطة وسأشرح لك سبب كل مقرر.'
+          : 'You have no study plan yet. Generate a draft plan and I will explain why each course is in it.',
+        answer_language: lang,
+        citations: [],
+        confidence: 0.9,
+        escalate: false,
+        flags: ['PERSONAL_PLAN'],
+      };
+    }
+    const exp = await explainPlan(latest.id);
+    const lines = exp.included.map((i) => `• ${i.course_code} (${i.credits}): ${ar ? i.why_ar : i.why_en}`);
+    const ex = exp.excluded
+      .slice(0, 5)
+      .map((e) => `• ${e.course_code}: ${ar ? e.why_ar : e.why_en}`);
+    const head = ar
+      ? `خطتك الحالية ${exp.total_credits} ساعة${exp.max_credits ? ` من حد أقصى ${exp.max_credits}` : ''}.`
+      : `Your latest plan has ${exp.total_credits} credits${exp.max_credits ? ` (max ${exp.max_credits})` : ''}.`;
+    const answer = [head, ...lines, ...(ex.length ? [ar ? 'مقررات استُبعدت:' : 'Excluded courses:', ...ex] : []), ar ? exp.note_ar : exp.note_en].join('\n');
+    const cites = [...exp.included, ...exp.excluded]
+      .filter((x) => x.rule?.article)
+      .slice(0, 3)
+      .map((x) => ({ article: x.rule.article, clause: '', page: x.rule.page, source: 'rule-engine', title: x.rule.code }));
+    return { answer, answer_language: lang, citations: cites, confidence: 0.95, escalate: false, flags: ['PERSONAL_PLAN'] };
+  }
+  if (PERSONAL_STANDING.test(question)) {
+    const st = await standingFor(student, term);
+    const answer = ar
+      ? `معدلك التراكمي ${Number(st.cgpa).toFixed(2)}، ومعدل الفصل ${Number(st.sgpa).toFixed(2)}، والساعات المنجزة ${st.passed_credits}، ومستواك ${st.level}. ${st.probation ? `أنت تحت الملاحظة الأكاديمية (إنذار رقم ${st.warning_no}).` : 'وضعك الأكاديمي سليم.'}`
+      : `Your CGPA is ${Number(st.cgpa).toFixed(2)}, term GPA ${Number(st.sgpa).toFixed(2)}, passed credits ${st.passed_credits}, level ${st.level}. ${st.probation ? `You are on academic probation (warning #${st.warning_no}).` : 'You are in good academic standing.'}`;
+    return {
+      answer,
+      answer_language: lang,
+      citations: [{ article: 'R-PROB-16.5', clause: '', page: null, source: 'rule-engine', title: 'Academic standing' }],
+      confidence: 0.97,
+      escalate: false,
+      flags: ['PERSONAL_STANDING', 'RULE_ENGINE_NUMERIC'],
+    };
+  }
+  return null;
+}
+
 export async function ask(
   actor: ChatActor,
   sessionId: string,
@@ -93,7 +156,12 @@ export async function ask(
     [sessionId, cleaned],
   );
   let result: RagResult;
+  const lang: 'ar' | 'en' = language === 'auto' ? (/[\u0600-\u06FF]/.test(cleaned) ? 'ar' : 'en') : language;
+  const personal = actor.student ? await personalAnswer(actor.student, cleaned, term, lang).catch(() => null) : null;
   try {
+    if (personal) {
+      result = personal;
+    } else
     result = await engineClient.ask<RagResult>({
       question: cleaned,
       language,
