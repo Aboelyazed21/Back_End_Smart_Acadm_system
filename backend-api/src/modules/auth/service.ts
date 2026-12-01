@@ -143,6 +143,13 @@ export async function login(email: string, password: string, req: Request, res: 
   };
 }
 
+/**
+ * A rotated refresh token is still accepted for a few seconds. Two page loads or tabs that
+ * send the same cookie before the rotated one is saved are a normal race, not a theft.
+ * Reuse after this window revokes the whole token family as before.
+ */
+const REFRESH_REUSE_GRACE_MS = 20_000;
+
 export async function refresh(req: Request, res: Response) {
   const token = req.cookies?.[env.REFRESH_COOKIE_NAME];
   if (typeof token !== 'string' || token.length < 20) {
@@ -154,16 +161,21 @@ export async function refresh(req: Request, res: Response) {
     user_id: string;
     family_id: string;
     revoked_at: Date | null;
+    replaced_by: string | null;
     expires_at: Date;
-  }>('SELECT id, user_id, family_id, revoked_at, expires_at FROM refresh_tokens WHERE token_hash = $1', [
+  }>('SELECT id, user_id, family_id, revoked_at, replaced_by, expires_at FROM refresh_tokens WHERE token_hash = $1', [
     hashRefreshToken(token),
   ]);
   if (!row) {
     clearRefreshCookie(res);
     throw AppError.unauthorized('Session expired');
   }
-  if (row.revoked_at) {
-    // Reuse of a rotated token: assume theft and revoke the whole family.
+  const withinGrace =
+    !!row.revoked_at &&
+    !!row.replaced_by &&
+    Date.now() - new Date(row.revoked_at).getTime() <= REFRESH_REUSE_GRACE_MS;
+  if (row.revoked_at && !withinGrace) {
+    // Reuse of a rotated token after the grace window: assume theft and revoke the whole family.
     await revokeFamily(row.family_id, 'refresh_token_reuse');
     await writeAudit({
       actorId: row.user_id,
@@ -190,10 +202,12 @@ export async function refresh(req: Request, res: Response) {
   }
   const session = await issueSession(user, req, res, row.family_id);
   const replacementId = res.locals.refreshTokenId as string | undefined;
-  await query(`UPDATE refresh_tokens SET revoked_at = now(), replaced_by = $2 WHERE id = $1`, [
-    row.id,
-    replacementId ?? null,
-  ]);
+  if (!withinGrace) {
+    await query(`UPDATE refresh_tokens SET revoked_at = now(), replaced_by = $2 WHERE id = $1`, [
+      row.id,
+      replacementId ?? null,
+    ]);
+  }
   return {
     user: toSafeUser(user),
     accessToken: session.accessToken,

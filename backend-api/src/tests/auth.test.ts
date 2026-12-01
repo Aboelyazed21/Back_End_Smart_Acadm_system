@@ -149,6 +149,12 @@ describe('authentication', () => {
     expect(oldRow?.revoked_at).not.toBeNull();
     expect(oldRow?.replaced_by).toEqual(expect.any(String));
 
+    // A double load inside the grace window is accepted and not flagged.
+    await request(app).post('/api/auth/refresh').set('Cookie', `refresh_token=${original}`).expect(200);
+    // After the grace window the rotated token counts as reuse.
+    await query(`UPDATE refresh_tokens SET revoked_at = now() - interval '1 minute' WHERE token_hash = $1`, [
+      sha256(`${original}.${process.env.JWT_REFRESH_PEPPER}`),
+    ]);
     await request(app).post('/api/auth/refresh').set('Cookie', `refresh_token=${original}`).expect(401);
 
     // Reuse revokes the whole family, so the rotated token is no longer valid.
