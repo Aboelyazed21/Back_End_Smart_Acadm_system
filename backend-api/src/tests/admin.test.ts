@@ -493,6 +493,34 @@ describe('admin workspace', () => {
       .expect(400);
   });
 
+  it('imports students with a password column and redacts it in row errors', async () => {
+    const { agent, session } = await adminContext();
+    const csv = [
+      'email,full_name,student_code,program,level,cgpa,passed_credits,password',
+      'test-pw1@bua.edu.eg,Pw One,27000020,CS,1,2.8,12,Strong!Passw0rd9',
+      'test-pw2@bua.edu.eg,Pw Two,27000021,IT,2,2.2,20,weak',
+      'test-pw3@bua.edu.eg,Pw Three,27000022,CS,1,3.0,10,',
+    ].join('\n');
+    const response = await auth(agent.post('/api/admin/imports/students'), session)
+      .attach('file', Buffer.from(csv), { filename: 'students.csv', contentType: 'text/csv' })
+      .expect(202);
+    expect(response.body.data).toMatchObject({ success_rows: 2, error_rows: 1 });
+    const errors = await auth(
+      agent.get(`/api/admin/imports/${response.body.data.id}/errors`),
+      session,
+    ).expect(200);
+    expect(JSON.stringify(errors.body.data)).not.toContain('weak');
+    const rows = await one<{ a: boolean; b: boolean }>(
+      `SELECT (SELECT must_change_password FROM users WHERE email='test-pw1@bua.edu.eg') AS a,
+              (SELECT must_change_password FROM users WHERE email='test-pw3@bua.edu.eg') AS b`,
+    );
+    expect(rows).toMatchObject({ a: false, b: true });
+    const login = await request(createApp())
+      .post('/api/auth/login')
+      .send({ email: 'test-pw1@bua.edu.eg', password: 'Strong!Passw0rd9' });
+    expect([200, 403]).toContain(login.status);
+  });
+
   it('imports transcripts and recomputes official totals', async () => {
     const ctx = await adminContext();
     await createStudentViaApi(ctx, '5');

@@ -55,6 +55,18 @@ function requireColumns(rows: Array<Record<string, string>>, columns: string[]):
   }
 }
 
+const STRONG_PASSWORD = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/];
+
+function checkPassword(value: string): void {
+  if (value.length < 12 || value.length > 128 || !STRONG_PASSWORD.every((re) => re.test(value))) {
+    throw new Error('password must be 12-128 characters with upper, lower, digit and symbol');
+  }
+}
+
+function redact(row: Record<string, string>): Record<string, string> {
+  return 'password' in row ? { ...row, password: row.password ? '***' : '' } : row;
+}
+
 export async function importStudents(file: Express.Multer.File | undefined, actorId: string) {
   assertCsvUpload(file);
   await scanUpload(file!.buffer);
@@ -66,8 +78,8 @@ export async function importStudents(file: Express.Multer.File | undefined, acto
   let success = 0;
   const seenEmails = new Set<string>();
   const seenCodes = new Set<string>();
-  // Imported accounts have no disclosed password; a single random secret is
-  // hashed once and never stored. Users must use the reset flow to sign in.
+  // Rows with a password column value get that password. Rows without one get
+  // an undisclosed random secret and must use the reset flow to sign in.
   const lockedHash = await hashPassword(generateTemporaryPassword());
 
   for (let index = 0; index < rows.length; index += 1) {
@@ -101,6 +113,8 @@ export async function importStudents(file: Express.Multer.File | undefined, acto
       }
       seenEmails.add(email);
       seenCodes.add(studentCode);
+      const rawPassword = (row.password ?? '').trim();
+      if (rawPassword) checkPassword(rawPassword);
       const existing = await one<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
       if (existing) throw new Error('email already exists');
       const existingCode = await one<{ id: string }>('SELECT id FROM students WHERE student_code = $1', [
@@ -116,12 +130,13 @@ export async function importStudents(file: Express.Multer.File | undefined, acto
         if (!advisor) throw new Error('advisor_email not found');
         advisorId = advisor.id;
       }
+      const passwordHash = rawPassword ? await hashPassword(rawPassword) : lockedHash;
       await withTransaction(async (client) => {
         const user = (
           await client.query<{ id: string }>(
             `INSERT INTO users (email, password_hash, role, full_name, must_change_password)
-             VALUES ($1,$2,'student',$3,true) RETURNING id`,
-            [email, lockedHash, fullName],
+             VALUES ($1,$2,'student',$3,$4) RETURNING id`,
+            [email, passwordHash, fullName, !rawPassword],
           )
         ).rows[0]!;
         await client.query(
@@ -148,7 +163,7 @@ export async function importStudents(file: Express.Multer.File | undefined, acto
         row: rowNo,
         code: row.student_code ?? null,
         message: error instanceof Error ? error.message : 'invalid row',
-        raw: row,
+        raw: redact(row),
       });
     }
   }
