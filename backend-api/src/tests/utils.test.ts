@@ -99,10 +99,10 @@ describe('sanitisation utilities', () => {
   });
 
   it('normalises and validates email addresses', () => {
-    expect(normalizeEmail('  Student@AIDM.BUA.EDU.EG ')).toBe('student@aidm.bua.edu.eg');
-    expect(isValidEmailDomain('student@aidm.bua.edu.eg', 'aidm.bua.edu.eg')).toBe(true);
-    expect(isValidEmailDomain('student@evil.example', 'aidm.bua.edu.eg')).toBe(false);
-    expect(isValidEmailDomain('not-an-email', 'aidm.bua.edu.eg')).toBe(false);
+    expect(normalizeEmail('  Student@BUA.EDU.EG ')).toBe('student@bua.edu.eg');
+    expect(isValidEmailDomain('student@bua.edu.eg', 'bua.edu.eg')).toBe(true);
+    expect(isValidEmailDomain('student@evil.example', 'bua.edu.eg')).toBe(false);
+    expect(isValidEmailDomain('not-an-email', 'bua.edu.eg')).toBe(false);
   });
 });
 
@@ -149,7 +149,7 @@ describe('pagination utilities', () => {
 describe('serializers', () => {
   const row: UserRow & { password_hash: string; refresh_token: string } = {
     id: 'u1',
-    email: 'student@aidm.bua.edu.eg',
+    email: 'student@bua.edu.eg',
     role: 'student',
     status: 'active',
     full_name: 'Student One',
@@ -166,7 +166,7 @@ describe('serializers', () => {
     const safe = toSafeUser(row);
     expect(safe).toEqual({
       id: 'u1',
-      email: 'student@aidm.bua.edu.eg',
+      email: 'student@bua.edu.eg',
       role: 'student',
       status: 'active',
       fullName: 'Student One',
@@ -195,7 +195,7 @@ describe('serializers', () => {
       advisor_id: null,
       advisor_name: null,
       user_id: 'u1',
-      email: 'student@aidm.bua.edu.eg',
+      email: 'student@bua.edu.eg',
       user_status: 'active',
       full_name: 'Student One',
       phone: '000',
@@ -207,7 +207,7 @@ describe('serializers', () => {
       updated_at: row.updated_at,
     });
     expect(profile.cgpa).toBe(3.25);
-    expect(profile.user?.email).toBe('student@aidm.bua.edu.eg');
+    expect(profile.user?.email).toBe('student@bua.edu.eg');
     expect(toStudentProfile({ id: 's2' }).user).toBeNull();
   });
 });

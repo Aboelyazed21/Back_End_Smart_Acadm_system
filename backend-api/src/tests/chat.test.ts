@@ -230,7 +230,7 @@ describe('student chat', () => {
 
   it('is available to every role, with sessions scoped to the owner', async () => {
     const advisorAgent = newAgent(app);
-    const advisor = await login(advisorAgent, 'advisor1@aidm.bua.edu.eg');
+    const advisor = await login(advisorAgent, 'advisor1@bua.edu.eg');
     const advisorList = await auth(advisorAgent.get('/api/chat/sessions'), advisor).expect(200);
     expect(Array.isArray(advisorList.body.data)).toBe(true);
 

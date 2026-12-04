@@ -26,7 +26,7 @@ async function studentSession(email: string) {
   return { agent, session, studentId: student!.id };
 }
 
-async function advisorSession(email = 'advisor1@aidm.bua.edu.eg') {
+async function advisorSession(email = 'advisor1@bua.edu.eg') {
   const agent = newAgent(app);
   const session = await login(agent, email);
   return { agent, session };
@@ -83,7 +83,7 @@ describe('security', () => {
         .expect(401);
 
       const ghost = jwt.sign(
-        { email: 'ghost@aidm.bua.edu.eg', role: 'student', mcp: false },
+        { email: 'ghost@bua.edu.eg', role: 'student', mcp: false },
         process.env.JWT_ACCESS_SECRET!,
         {
           subject: '00000000-0000-4000-8000-000000000000',
@@ -146,7 +146,7 @@ describe('security', () => {
           .send({ decision: 'APPROVED', feedback: 'Looks good' }),
         otherAdvisor.session,
       ).expect(403);
-      const ownAdvisor = await advisorSession('advisor2@aidm.bua.edu.eg');
+      const ownAdvisor = await advisorSession('advisor2@bua.edu.eg');
       await auth(
         ownAdvisor.agent
           .patch(`/api/advisor/plans/${planId}/review`)

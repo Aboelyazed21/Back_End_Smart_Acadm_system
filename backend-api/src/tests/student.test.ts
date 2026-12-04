@@ -23,7 +23,7 @@ describe('student workspace', () => {
       program: 'CS',
       level: 1,
     });
-    expect(profile.body.data.advisor.email).toBe('advisor1@aidm.bua.edu.eg');
+    expect(profile.body.data.advisor.email).toBe('advisor1@bua.edu.eg');
 
     const dashboard = await auth(agent.get('/api/student/dashboard'), session).expect(200);
     expect(dashboard.body.data.term.value).toBe('2026-2027-fall');
@@ -239,7 +239,7 @@ describe('student workspace', () => {
   it('shows the assigned advisor and manages office hour requests', async () => {
     const { agent, session } = await studentSession();
     const advisor = await auth(agent.get('/api/student/advisor'), session).expect(200);
-    expect(advisor.body.data.advisor.email).toBe('advisor1@aidm.bua.edu.eg');
+    expect(advisor.body.data.advisor.email).toBe('advisor1@bua.edu.eg');
     expect(advisor.body.data.officeHours.length).toBeGreaterThan(0);
 
     const slotId = advisor.body.data.officeHours[0].id;
@@ -252,7 +252,7 @@ describe('student workspace', () => {
 
     const otherSlot = await one<{ id: string }>(
       `SELECT s.id FROM office_hour_slots s JOIN advisors a ON a.id = s.advisor_id
-         JOIN users u ON u.id = a.user_id WHERE u.email = 'advisor2@aidm.bua.edu.eg' LIMIT 1`,
+         JOIN users u ON u.id = a.user_id WHERE u.email = 'advisor2@bua.edu.eg' LIMIT 1`,
     );
     await auth(agent.post('/api/student/office-hours/requests'), session)
       .send({ slotId: otherSlot!.id })
@@ -281,7 +281,7 @@ describe('student workspace', () => {
 
   it('rejects access from other roles', async () => {
     const advisorAgent = newAgent(app);
-    const advisor = await login(advisorAgent, 'advisor1@aidm.bua.edu.eg');
+    const advisor = await login(advisorAgent, 'advisor1@bua.edu.eg');
     await auth(advisorAgent.get('/api/student/profile'), advisor).expect(403);
   });
 

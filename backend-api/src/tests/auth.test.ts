@@ -46,7 +46,7 @@ describe('authentication', () => {
     await request(app).post('/api/auth/login').send({ email: 'not-an-email' }).expect(400);
     const response = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'nobody@aidm.bua.edu.eg', password: 'x' })
+      .send({ email: 'nobody@bua.edu.eg', password: 'x' })
       .expect(401);
     expect(response.body.error.message).toBe('Invalid email or password');
   });
@@ -54,7 +54,7 @@ describe('authentication', () => {
   it('does not reveal whether an account exists', async () => {
     const unknown = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'does-not-exist@aidm.bua.edu.eg', password: PASSWORD })
+      .send({ email: 'does-not-exist@bua.edu.eg', password: PASSWORD })
       .expect(401);
     const wrong = await request(app)
       .post('/api/auth/login')
@@ -201,7 +201,7 @@ describe('authentication', () => {
   });
 
   it('enforces password policy, correctness and non-reuse on change', async () => {
-    const email = 'test-change@aidm.bua.edu.eg';
+    const email = 'test-change@bua.edu.eg';
     await createTestUser(email);
     const agent = newAgent(app);
     const session = await login(agent, email);
@@ -234,7 +234,7 @@ describe('authentication', () => {
     const unknown = await agent
       .post('/api/auth/forgot-password')
       .set('x-csrf-token', csrf)
-      .send({ email: 'ghost@aidm.bua.edu.eg' })
+      .send({ email: 'ghost@bua.edu.eg' })
       .expect(200);
     expect(known.body).toEqual(unknown.body);
 
@@ -246,7 +246,7 @@ describe('authentication', () => {
   });
 
   it('resets a password exactly once with a valid token', async () => {
-    const email = 'test-reset@aidm.bua.edu.eg';
+    const email = 'test-reset@bua.edu.eg';
     const userId = await createTestUser(email);
     const token = 'reset-token-value-0123456789abcdef';
     await query(
@@ -276,7 +276,7 @@ describe('authentication', () => {
   });
 
   it('locks an account after five failed attempts', async () => {
-    const email = 'test-lock@aidm.bua.edu.eg';
+    const email = 'test-lock@bua.edu.eg';
     await createTestUser(email);
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await request(app).post('/api/auth/login').send({ email, password: 'WrongPassword!1' }).expect(401);

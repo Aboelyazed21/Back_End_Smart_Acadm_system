@@ -72,10 +72,10 @@ export async function createUser(
   actorContext: { ip?: string | null; correlationId?: string },
 ) {
   const email = input.email.trim().toLowerCase();
-  if (input.role === 'student' && !isValidEmailDomain(email, env.ALLOWED_EMAIL_DOMAIN)) {
+  if (!isValidEmailDomain(email, env.ALLOWED_EMAIL_DOMAIN)) {
     throw AppError.badRequest(
       'EMAIL_DOMAIN_NOT_ALLOWED',
-      `Student email must use the @${env.ALLOWED_EMAIL_DOMAIN} domain`,
+      `Email must use the @${env.ALLOWED_EMAIL_DOMAIN} domain`,
     );
   }
   if (input.role === 'student' && !input.student) {

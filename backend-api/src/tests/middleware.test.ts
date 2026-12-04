@@ -209,7 +209,7 @@ describe('authorisation middleware', () => {
   it('signs short-lived access tokens with the configured claims', () => {
     const signed = signAccessToken({
       id: '11111111-1111-4111-8111-111111111111',
-      email: 'student@aidm.bua.edu.eg',
+      email: 'student@bua.edu.eg',
       role: 'student',
       mustChangePassword: true,
     });

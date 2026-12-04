@@ -36,7 +36,7 @@ process.env.REGULATION_DATA_DIR =
 process.env.QR_SIGNING_SECRET = process.env.QR_SIGNING_SECRET ?? 'test-qr-secret-0123456789abcdef';
 process.env.SMTP_HOST = 'localhost';
 process.env.SMTP_PORT = '1025';
-process.env.ALLOWED_EMAIL_DOMAIN = 'aidm.bua.edu.eg';
+process.env.ALLOWED_EMAIL_DOMAIN = 'bua.edu.eg';
 // Keep the real limiters exercised only when explicitly requested.
 process.env.TEST_RATE_LIMIT = process.env.TEST_RATE_LIMIT ?? 'false';
 

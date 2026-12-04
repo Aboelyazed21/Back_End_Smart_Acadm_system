@@ -54,7 +54,7 @@ interface DemoStudent {
 const DEMO_STUDENTS: DemoStudent[] = [
   {
     code: '26000001',
-    email: 'student1@aidm.bua.edu.eg',
+    email: 'student1@bua.edu.eg',
     name: 'Ahmed Mahmoud Ali',
     program: 'CS',
     level: 1,
@@ -71,7 +71,7 @@ const DEMO_STUDENTS: DemoStudent[] = [
   },
   {
     code: '26000002',
-    email: 'student2@aidm.bua.edu.eg',
+    email: 'student2@bua.edu.eg',
     name: 'Mariam Hassan Saleh',
     program: 'IT',
     level: 2,
@@ -88,7 +88,7 @@ const DEMO_STUDENTS: DemoStudent[] = [
   },
   {
     code: '26000003',
-    email: 'student3@aidm.bua.edu.eg',
+    email: 'student3@bua.edu.eg',
     name: 'Youssef Ibrahim Kamal',
     program: 'AI',
     level: 3,
@@ -105,7 +105,7 @@ const DEMO_STUDENTS: DemoStudent[] = [
   },
   {
     code: '26000004',
-    email: 'student4@aidm.bua.edu.eg',
+    email: 'student4@bua.edu.eg',
     name: 'Nour Adel Fathy',
     program: 'DS',
     level: 4,
@@ -122,7 +122,7 @@ const DEMO_STUDENTS: DemoStudent[] = [
   },
   {
     code: '26000005',
-    email: 'student5@aidm.bua.edu.eg',
+    email: 'student5@bua.edu.eg',
     name: 'Omar Tarek Mostafa',
     program: 'CS',
     level: 4,
@@ -139,7 +139,7 @@ const DEMO_STUDENTS: DemoStudent[] = [
   },
   {
     code: '26000006',
-    email: 'student6@aidm.bua.edu.eg',
+    email: 'student6@bua.edu.eg',
     name: 'Salma Hany Ezzat',
     program: 'IT',
     level: 1,
@@ -479,8 +479,8 @@ async function seedDemo(client: PoolClient) {
   const departments = new Map(deptRows.rows.map((row) => [row.code, row.id]));
 
   const advisorSpecs = [
-    { email: 'advisor1@aidm.bua.edu.eg', name: 'Seham Samy', dept: 'CS' },
-    { email: 'advisor2@aidm.bua.edu.eg', name: 'Dr. Karim El-Sayed', dept: 'IT' },
+    { email: 'advisor1@bua.edu.eg', name: 'Seham Samy', dept: 'CS' },
+    { email: 'advisor2@bua.edu.eg', name: 'Dr. Karim El-Sayed', dept: 'IT' },
   ];
   const advisorIds: string[] = [];
   for (const spec of advisorSpecs) {

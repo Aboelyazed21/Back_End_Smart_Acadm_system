@@ -26,11 +26,11 @@ async function adminContext(): Promise<AdminContext> {
 }
 
 async function createStudentViaApi(ctx: AdminContext, suffix = '1') {
-  const advisor = await advisorByEmail('advisor1@aidm.bua.edu.eg');
+  const advisor = await advisorByEmail('advisor1@bua.edu.eg');
   const department = await departmentByCode('CS');
   const response = await auth(ctx.agent.post('/api/admin/users'), ctx.session)
     .send({
-      email: `test-student-${suffix}@aidm.bua.edu.eg`,
+      email: `test-student-${suffix}@bua.edu.eg`,
       fullName: `Test Student ${suffix}`,
       role: 'student',
       password: PASSWORD,
@@ -69,12 +69,12 @@ describe('admin workspace', () => {
   it('creates students, advisors and admins with validated profiles', async () => {
     const ctx = await adminContext();
     const student = await createStudentViaApi(ctx);
-    expect(student).toMatchObject({ email: 'test-student-1@aidm.bua.edu.eg', role: 'student' });
+    expect(student).toMatchObject({ email: 'test-student-1@bua.edu.eg', role: 'student' });
     expect(student.mustChangePassword).toBe(false);
 
     const advisor = await auth(ctx.agent.post('/api/admin/users'), ctx.session)
       .send({
-        email: 'test-advisor@aidm.bua.edu.eg',
+        email: 'test-advisor@bua.edu.eg',
         fullName: 'Test Advisor',
         role: 'advisor',
         password: PASSWORD,
@@ -94,7 +94,7 @@ describe('admin workspace', () => {
 
     await auth(ctx.agent.post('/api/admin/users'), ctx.session)
       .send({
-        email: 'test-student-1@aidm.bua.edu.eg',
+        email: 'test-student-1@bua.edu.eg',
         fullName: 'Duplicate',
         role: 'student',
         password: PASSWORD,
@@ -114,7 +114,7 @@ describe('admin workspace', () => {
 
     await auth(ctx.agent.post('/api/admin/users'), ctx.session)
       .send({
-        email: 'test-noprofile@aidm.bua.edu.eg',
+        email: 'test-noprofile@bua.edu.eg',
         fullName: 'No Profile',
         role: 'student',
         password: PASSWORD,
@@ -122,7 +122,7 @@ describe('admin workspace', () => {
       .expect(400);
     await auth(ctx.agent.post('/api/admin/users'), ctx.session)
       .send({
-        email: 'test-noadvisor@aidm.bua.edu.eg',
+        email: 'test-noadvisor@bua.edu.eg',
         fullName: 'No Advisor',
         role: 'advisor',
         password: PASSWORD,
@@ -152,7 +152,7 @@ describe('admin workspace', () => {
     await auth(ctx.agent.delete(`/api/admin/users/${user.id}`), ctx.session).expect(204);
     await request(app)
       .post('/api/auth/login')
-      .send({ email: 'test-student-2@aidm.bua.edu.eg', password: PASSWORD })
+      .send({ email: 'test-student-2@bua.edu.eg', password: PASSWORD })
       .expect(401);
     await auth(ctx.agent.delete(`/api/admin/users/${user.id}`), ctx.session).expect(404);
   });
@@ -177,7 +177,7 @@ describe('admin workspace', () => {
     const { agent, session } = await adminContext();
     const list = await auth(agent.get('/api/admin/advisors'), session).expect(200);
     expect(list.body.data.length).toBeGreaterThanOrEqual(2);
-    const advisor = await advisorByEmail('advisor1@aidm.bua.edu.eg');
+    const advisor = await advisorByEmail('advisor1@bua.edu.eg');
     const updated = await auth(agent.patch(`/api/admin/advisors/${advisor!.id}`), session)
       .send({ officeLocation: 'Office CS-305', maxStudents: 75 })
       .expect(200);
@@ -406,7 +406,7 @@ describe('admin workspace', () => {
     const list = await auth(agent.get('/api/admin/escalations?status=open'), session).expect(200);
     expect(list.body.data.some((row: { id: string }) => row.id === escalationId)).toBe(true);
 
-    const advisor = await advisorByEmail('advisor1@aidm.bua.edu.eg');
+    const advisor = await advisorByEmail('advisor1@bua.edu.eg');
     const updated = await auth(agent.patch(`/api/admin/escalations/${escalationId}`), session)
       .send({ assignedTo: advisor!.user_id, priority: 'critical' })
       .expect(200);
@@ -447,9 +447,9 @@ describe('admin workspace', () => {
     const { agent, session } = await adminContext();
     const csv = [
       'email,full_name,student_code,program,level,cgpa,passed_credits',
-      'test-import1@aidm.bua.edu.eg,Imported One,27000010,CS,1,2.8,12',
+      'test-import1@bua.edu.eg,Imported One,27000010,CS,1,2.8,12',
       'wrong@example.com,Imported Two,27000011,IT,2,2.2,20',
-      'test-import1@aidm.bua.edu.eg,Duplicate,27000010,CS,1,2.8,12',
+      'test-import1@bua.edu.eg,Duplicate,27000010,CS,1,2.8,12',
     ].join('\n');
     const response = await auth(agent.post('/api/admin/imports/students'), session)
       .attach('file', Buffer.from(csv), { filename: 'students.csv', contentType: 'text/csv' })
@@ -474,7 +474,7 @@ describe('admin workspace', () => {
     expect(job.body.data.type).toBe('students');
 
     await auth(agent.post('/api/admin/imports/students'), session)
-      .attach('file', Buffer.from('email,full_name\nx@aidm.bua.edu.eg,X'), {
+      .attach('file', Buffer.from('email,full_name\nx@bua.edu.eg,X'), {
         filename: 'missing.csv',
         contentType: 'text/csv',
       })
@@ -536,7 +536,7 @@ describe('admin workspace', () => {
     const student = await login(studentAgent, STUDENT1_EMAIL);
     await auth(studentAgent.get('/api/admin/users'), student).expect(403);
     const advisorAgent = newAgent(app);
-    const advisor = await login(advisorAgent, 'advisor1@aidm.bua.edu.eg');
+    const advisor = await login(advisorAgent, 'advisor1@bua.edu.eg');
     await auth(advisorAgent.get('/api/admin/analytics/overview'), advisor).expect(403);
   });
 });

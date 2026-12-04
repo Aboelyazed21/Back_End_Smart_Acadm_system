@@ -4,12 +4,12 @@ import { one } from '../config/db';
 
 export const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? 'ChangeMe!2026';
 export const ADMIN_EMAIL = 'admin@bua.edu.eg';
-export const ADVISOR1_EMAIL = 'advisor1@aidm.bua.edu.eg';
-export const ADVISOR2_EMAIL = 'advisor2@aidm.bua.edu.eg';
-export const STUDENT1_EMAIL = 'student1@aidm.bua.edu.eg';
-export const STUDENT2_EMAIL = 'student2@aidm.bua.edu.eg';
-export const STUDENT3_EMAIL = 'student3@aidm.bua.edu.eg';
-export const STUDENT5_EMAIL = 'student5@aidm.bua.edu.eg';
+export const ADVISOR1_EMAIL = 'advisor1@bua.edu.eg';
+export const ADVISOR2_EMAIL = 'advisor2@bua.edu.eg';
+export const STUDENT1_EMAIL = 'student1@bua.edu.eg';
+export const STUDENT2_EMAIL = 'student2@bua.edu.eg';
+export const STUDENT3_EMAIL = 'student3@bua.edu.eg';
+export const STUDENT5_EMAIL = 'student5@bua.edu.eg';
 
 export interface Session {
   accessToken: string;

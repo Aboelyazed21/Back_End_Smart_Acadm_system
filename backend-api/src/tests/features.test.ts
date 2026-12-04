@@ -136,7 +136,7 @@ describe('student self-service', () => {
     const agent = newAgent(app);
     const session = await login(agent, STUDENT1_EMAIL);
     await auth(agent.patch('/api/student/profile'), session)
-      .send({ email: 'someone-else@aidm.bua.edu.eg' })
+      .send({ email: 'someone-else@bua.edu.eg' })
       .expect(400);
   });
 
