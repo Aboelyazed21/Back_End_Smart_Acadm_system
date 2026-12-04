@@ -286,8 +286,11 @@ export const createAdvisorSchema = z
     departmentId: uuid.nullish(),
     officeLocation: z.string().max(200).optional(),
     maxStudents: z.number().int().min(1).max(500).optional(),
+    password: password.optional(),
   })
   .strict();
+
+export const resetPasswordSchema = z.object({ password: password.optional() }).strict().optional();
 
 export const broadcastSchema = z
   .object({

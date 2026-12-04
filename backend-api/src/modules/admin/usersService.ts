@@ -178,6 +178,7 @@ export async function createAdvisorByEmail(
     departmentId?: string | null;
     officeLocation?: string;
     maxStudents?: number;
+    password?: string;
   },
   actorId: string,
   actorContext: { ip?: string | null; correlationId?: string },
@@ -201,6 +202,7 @@ export async function createAdvisorByEmail(
       fullName: input.fullName?.trim() || nameFromEmail(email),
       role: 'advisor',
       phone: input.phone,
+      password: input.password,
       advisor: {
         departmentId: input.departmentId ?? null,
         officeLocation: input.officeLocation,
@@ -287,21 +289,27 @@ export async function softDeleteUser(userId: string, actorId: string, context: {
   });
 }
 
-export async function resetUserPassword(userId: string, actorId: string, context: { ip?: string | null }) {
+export async function resetUserPassword(
+  userId: string,
+  actorId: string,
+  context: { ip?: string | null },
+  chosenPassword?: string,
+) {
   const user = await one<{ id: string; email: string }>(
     'SELECT id, email FROM users WHERE id = $1 AND deleted_at IS NULL',
     [userId],
   );
   if (!user) throw AppError.notFound('User not found');
-  const temporary = generateTemporaryPassword();
-  await one('UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1', [
+  const temporary = chosenPassword ?? generateTemporaryPassword();
+  await one('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1', [
     userId,
     await hashPassword(temporary),
+    !chosenPassword,
   ]);
   await one('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [
     userId,
   ]);
-  await mailer.sendWelcome(user.email, temporary);
+  if (!chosenPassword) await mailer.sendWelcome(user.email, temporary);
   await writeAudit({
     actorId,
     action: 'USER_PASSWORD_RESET_BY_ADMIN',

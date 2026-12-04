@@ -51,8 +51,15 @@ export const deleteUser = asyncHandler(async (req: Request, res: Response) => {
 
 export const resetUserPassword = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw AppError.unauthorized();
-  await users.resetUserPassword(req.params.id!, req.user.id, context(req));
-  res.json({ data: { message: 'A temporary password has been sent to the account email.' } });
+  const chosen = (req.body as { password?: string } | undefined)?.password;
+  await users.resetUserPassword(req.params.id!, req.user.id, context(req), chosen);
+  res.json({
+    data: {
+      message: chosen
+        ? 'The password was set.'
+        : 'A temporary password has been sent to the account email.',
+    },
+  });
 });
 
 export const advisorsList = asyncHandler(async (_req: Request, res: Response) => {

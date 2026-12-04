@@ -157,6 +157,26 @@ describe('admin workspace', () => {
     await auth(ctx.agent.delete(`/api/admin/users/${user.id}`), ctx.session).expect(404);
   });
 
+  it('lets the admin choose the password when creating an advisor or resetting a user', async () => {
+    const ctx = await adminContext();
+    const created = await auth(ctx.agent.post('/api/admin/advisors'), ctx.session)
+      .send({ email: 'test-advisor-pw@bua.edu.eg', password: PASSWORD })
+      .expect(201);
+    expect(created.body.data.user.mustChangePassword).toBe(false);
+    await auth(ctx.agent.post('/api/admin/advisors'), ctx.session)
+      .send({ email: 'test-advisor-weak@bua.edu.eg', password: 'weak' })
+      .expect(400);
+    const userId = created.body.data.user.id;
+    await auth(ctx.agent.post(`/api/admin/users/${userId}/reset-password`), ctx.session)
+      .send({ password: 'Another!Passw0rd7' })
+      .expect(200);
+    const row = await one<{ must_change_password: boolean }>(
+      'SELECT must_change_password FROM users WHERE id = $1',
+      [userId],
+    );
+    expect(row?.must_change_password).toBe(false);
+  });
+
   it('resets a user password and forces a change on next login', async () => {
     const ctx = await adminContext();
     const user = await createStudentViaApi(ctx, '3');

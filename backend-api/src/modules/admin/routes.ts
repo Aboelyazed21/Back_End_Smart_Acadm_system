@@ -19,6 +19,7 @@ import {
   courseIdParamSchema,
   courseListQuerySchema,
   createAdvisorSchema,
+  resetPasswordSchema,
   createCourseSchema,
   createUserSchema,
   departmentSchema,
@@ -61,7 +62,7 @@ adminRouter.patch(
 adminRouter.delete('/users/:id', validate({ params: idParamSchema }), controller.deleteUser);
 adminRouter.post(
   '/users/:id/reset-password',
-  validate({ params: idParamSchema }),
+  validate({ params: idParamSchema, body: resetPasswordSchema }),
   controller.resetUserPassword,
 );
 
