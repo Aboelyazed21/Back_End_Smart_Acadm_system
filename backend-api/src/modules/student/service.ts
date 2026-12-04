@@ -297,6 +297,16 @@ export async function updateProfileFor(
 }
 
 export async function cancelOfficeHourRequest(studentId: string, requestId: string) {
+  const timing = await one<{ too_late: boolean }>(
+    `SELECT (r.meeting_date IS NOT NULL
+             AND ((r.meeting_date + s.start_time) AT TIME ZONE 'Africa/Cairo') - interval '2 hours' < now()) AS too_late
+       FROM office_hour_requests r JOIN office_hour_slots s ON s.id = r.slot_id
+      WHERE r.id = $1 AND r.student_id = $2 AND r.status IN ('pending','approved')`,
+    [requestId, studentId],
+  );
+  if (timing?.too_late) {
+    throw AppError.conflict('CANCEL_TOO_LATE', 'Appointments can only be cancelled up to 2 hours before they start');
+  }
   const row = await one<{ id: string; status: string }>(
     `UPDATE office_hour_requests SET status = 'cancelled', updated_at = now()
       WHERE id = $1 AND student_id = $2 AND status IN ('pending','approved')
@@ -311,7 +321,11 @@ export async function cancelOfficeHourRequest(studentId: string, requestId: stri
 
 export async function advisorsOfficeHours(advisorId: string) {
   return many(
-    `SELECT id, weekday, start_time::text AS start_time, end_time::text AS end_time, location
+    `SELECT id, weekday, start_time::text AS start_time, end_time::text AS end_time, location, mode,
+            COALESCE((SELECT array_agg(r.meeting_date::text ORDER BY r.meeting_date)
+                        FROM office_hour_requests r
+                       WHERE r.slot_id = office_hour_slots.id AND r.status IN ('pending','approved')
+                         AND r.meeting_date >= CURRENT_DATE), '{}') AS taken_dates
        FROM office_hour_slots WHERE advisor_id = $1 AND active = true
       ORDER BY weekday, start_time`,
     [advisorId],
@@ -320,7 +334,8 @@ export async function advisorsOfficeHours(advisorId: string) {
 
 export async function listOfficeHourRequests(studentId: string) {
   return many(
-    `SELECT r.id, r.status, r.reason, r.created_at,
+    `SELECT r.id, r.status, r.reason, r.created_at, r.meeting_date::text AS meeting_date,
+            s.mode, CASE WHEN r.status = 'approved' THEN s.meeting_url END AS meeting_url,
             s.weekday, s.start_time::text AS start_time, s.end_time::text AS end_time, s.location,
             u.full_name AS advisor_name
        FROM office_hour_requests r

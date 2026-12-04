@@ -85,7 +85,11 @@ export const notificationQuerySchema = z
   .strict();
 
 export const officeHourRequestSchema = z
-  .object({ slotId: z.string().uuid(), reason: z.string().max(1000).optional() })
+  .object({
+    slotId: z.string().uuid(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    reason: z.string().max(1000).optional(),
+  })
   .strict();
 
 export const updateProfileSchema = z

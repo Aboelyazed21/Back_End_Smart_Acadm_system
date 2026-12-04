@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { existsSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { one } from '../../config/db';
+import { cairoToday, nextDateForWeekday, weekdayOf } from '../../utils/meetingLink';
 import { AppError } from '../../utils/errors';
 import { asyncHandler } from '../../utils/async';
 import { writeAudit } from '../../utils/audit';
@@ -349,17 +350,45 @@ export const requestOfficeHour = asyncHandler(async (req: Request, res: Response
   if (slot.advisor_id !== student.advisor_id) {
     throw AppError.forbidden('You can only request your assigned advisor office hours');
   }
+  const slotInfo = await one<{ weekday: number; start_time: string }>(
+    `SELECT weekday, start_time::text AS start_time FROM office_hour_slots WHERE id = $1`,
+    [slot.id],
+  );
+  const date: string = req.body.date ?? nextDateForWeekday(slotInfo!.weekday);
+  if (weekdayOf(date) !== slotInfo!.weekday) {
+    throw AppError.badRequest('DATE_WEEKDAY_MISMATCH', 'The date does not match the slot weekday');
+  }
+  const today = cairoToday();
+  const limit = new Date(`${today}T00:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + 60);
+  if (date < today || date > limit.toISOString().slice(0, 10)) {
+    throw AppError.badRequest('DATE_OUT_OF_RANGE', 'Choose a date from today up to 60 days ahead');
+  }
+  const started = await one<{ started: boolean }>(
+    `SELECT (($1::date + $2::time) AT TIME ZONE 'Africa/Cairo') < now() AS started`,
+    [date, slotInfo!.start_time],
+  );
+  if (started?.started) throw AppError.badRequest('DATE_OUT_OF_RANGE', 'That time has already started');
   const existing = await one<{ id: string }>(
     `SELECT id FROM office_hour_requests
-      WHERE slot_id = $1 AND student_id = $2 AND status IN ('pending','approved')`,
-    [slot.id, student.id],
+      WHERE slot_id = $1 AND student_id = $2 AND status IN ('pending','approved')
+        AND (meeting_date IS NULL OR meeting_date = $3)`,
+    [slot.id, student.id, date],
   );
   if (existing) throw AppError.conflict('REQUEST_EXISTS', 'You already requested this slot');
-  const row = await one(
-    `INSERT INTO office_hour_requests (slot_id, student_id, reason)
-     VALUES ($1,$2,$3) RETURNING *`,
-    [slot.id, student.id, req.body.reason ? sanitizeText(req.body.reason, 2000) : null],
-  );
+  let row;
+  try {
+    row = await one(
+      `INSERT INTO office_hour_requests (slot_id, student_id, reason, meeting_date)
+       VALUES ($1,$2,$3,$4) RETURNING *`,
+      [slot.id, student.id, req.body.reason ? sanitizeText(req.body.reason, 2000) : null, date],
+    );
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      throw AppError.conflict('SLOT_TAKEN', 'This time is already booked by another student');
+    }
+    throw error;
+  }
   await createNotification(
     student.user_id,
     'office_hour',

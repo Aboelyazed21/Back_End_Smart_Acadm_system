@@ -1,3 +1,4 @@
+import { normalizeMeetingUrl } from '../../utils/meetingLink';
 import { many, one } from '../../config/db';
 import { AppError } from '../../utils/errors';
 import { writeAudit } from '../../utils/audit';
@@ -278,7 +279,7 @@ export async function createNote(
 export async function officeHours(advisor: AdvisorRow) {
   return many(
     `SELECT id, weekday, start_time::text AS start_time, end_time::text AS end_time,
-            location, active, created_at
+            location, mode, meeting_url, active, created_at
        FROM office_hour_slots WHERE advisor_id = $1 ORDER BY weekday, start_time`,
     [advisor.id],
   );
@@ -286,17 +287,31 @@ export async function officeHours(advisor: AdvisorRow) {
 
 export async function createOfficeHour(
   advisor: AdvisorRow,
-  input: { weekday: number; startTime: string; endTime: string; location?: string },
+  input: {
+    weekday: number;
+    startTime: string;
+    endTime: string;
+    location?: string;
+    mode?: 'in_person' | 'online';
+    meetingUrl?: string;
+  },
 ) {
+  const mode = input.mode ?? 'in_person';
+  const meetingUrl = input.meetingUrl?.trim() ? normalizeMeetingUrl(input.meetingUrl) : null;
+  if (mode === 'online' && !meetingUrl) {
+    throw AppError.badRequest('INVALID_MEETING_URL', 'An online slot needs a meeting link');
+  }
   return one(
-    `INSERT INTO office_hour_slots (advisor_id, weekday, start_time, end_time, location)
-     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    `INSERT INTO office_hour_slots (advisor_id, weekday, start_time, end_time, location, mode, meeting_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [
       advisor.id,
       input.weekday,
       input.startTime,
       input.endTime,
       input.location ? sanitizeText(input.location, 200) : null,
+      mode,
+      mode === 'online' ? meetingUrl : null,
     ],
   );
 }
@@ -304,15 +319,26 @@ export async function createOfficeHour(
 export async function updateOfficeHour(
   advisor: AdvisorRow,
   slotId: string,
-  input: { weekday?: number; startTime?: string; endTime?: string; location?: string; active?: boolean },
+  input: {
+    weekday?: number;
+    startTime?: string;
+    endTime?: string;
+    location?: string;
+    mode?: 'in_person' | 'online';
+    meetingUrl?: string;
+    active?: boolean;
+  },
 ) {
+  const meetingUrl = input.meetingUrl?.trim() ? normalizeMeetingUrl(input.meetingUrl) : null;
   const row = await one(
     `UPDATE office_hour_slots SET
        weekday = COALESCE($3, weekday),
        start_time = COALESCE($4, start_time),
        end_time = COALESCE($5, end_time),
        location = COALESCE($6, location),
-       active = COALESCE($7, active)
+       active = COALESCE($7, active),
+       mode = COALESCE($8, mode),
+       meeting_url = CASE WHEN COALESCE($8, mode) = 'in_person' THEN NULL ELSE COALESCE($9, meeting_url) END
      WHERE id = $1 AND advisor_id = $2 RETURNING *`,
     [
       slotId,
@@ -322,9 +348,15 @@ export async function updateOfficeHour(
       input.endTime ?? null,
       input.location ? sanitizeText(input.location, 200) : null,
       input.active ?? null,
+      input.mode ?? null,
+      meetingUrl,
     ],
   );
   if (!row) throw AppError.notFound('Office hour slot not found');
+  const saved = row as { mode: string; meeting_url: string | null };
+  if (saved.mode === 'online' && !saved.meeting_url) {
+    throw AppError.badRequest('INVALID_MEETING_URL', 'An online slot needs a meeting link');
+  }
   return row;
 }
 
@@ -340,6 +372,7 @@ export async function officeHourRequests(advisor: AdvisorRow) {
   return many(
     `SELECT r.id, r.status, r.reason, r.created_at, r.updated_at,
             s.id AS student_id, s.student_code, u.full_name AS student_name,
+            r.meeting_date::text AS meeting_date, o.mode,
             o.weekday, o.start_time::text AS start_time, o.end_time::text AS end_time, o.location
        FROM office_hour_requests r
        JOIN office_hour_slots o ON o.id = r.slot_id

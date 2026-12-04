@@ -50,9 +50,14 @@ export const officeHourSchema = z
     startTime: time,
     endTime: time,
     location: z.string().max(200).optional(),
+    mode: z.enum(['in_person', 'online']).optional(),
+    meetingUrl: z.string().max(500).optional(),
   })
   .strict()
-  .refine((value) => value.startTime < value.endTime, { message: 'startTime must precede endTime' });
+  .refine((value) => value.startTime < value.endTime, { message: 'startTime must precede endTime' })
+  .refine((value) => value.mode !== 'online' || Boolean(value.meetingUrl?.trim()), {
+    message: 'meetingUrl is required for online slots',
+  });
 
 export const officeHourUpdateSchema = z
   .object({
@@ -60,6 +65,8 @@ export const officeHourUpdateSchema = z
     startTime: time.optional(),
     endTime: time.optional(),
     location: z.string().max(200).optional(),
+    mode: z.enum(['in_person', 'online']).optional(),
+    meetingUrl: z.string().max(500).optional(),
     active: z.boolean().optional(),
   })
   .strict()
