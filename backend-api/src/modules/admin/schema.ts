@@ -43,8 +43,9 @@ export const createUserSchema = z
     student: z
       .object({
         studentCode: z.string().regex(/^\d{6,15}$/),
-        program: z.enum(['CS', 'IT', 'AI', 'DS']),
-        level: z.number().int().min(1).max(4).optional(),
+        program: z.string().regex(/^[A-Z]{2,8}$/),
+        facultyId: uuid.nullish(),
+        level: z.number().int().min(1).max(7).optional(),
         advisorId: uuid.nullish(),
         departmentId: uuid.nullish(),
         admissionTerm: z.string().max(40).nullish(),
@@ -57,6 +58,7 @@ export const createUserSchema = z
     advisor: z
       .object({
         departmentId: uuid.nullish(),
+        facultyId: uuid.nullish(),
         officeLocation: z.string().max(200).nullish(),
         maxStudents: z.number().int().min(1).max(500).optional(),
       })
@@ -76,8 +78,9 @@ export const updateUserSchema = z
 
 export const studentListQuerySchema = z
   .object({
-    program: z.enum(['CS', 'IT', 'AI', 'DS']).optional(),
-    level: z.coerce.number().int().min(1).max(4).optional(),
+    program: z.string().regex(/^[A-Z]{2,8}$/).optional(),
+    facultyId: uuid.optional(),
+    level: z.coerce.number().int().min(1).max(7).optional(),
     search: z.string().max(100).optional(),
     atRisk: z.enum(['true', 'false']).optional(),
     page,
@@ -87,8 +90,8 @@ export const studentListQuerySchema = z
 
 export const updateStudentSchema = z
   .object({
-    program: z.enum(['CS', 'IT', 'AI', 'DS']).optional(),
-    level: z.number().int().min(1).max(4).optional(),
+    program: z.string().regex(/^[A-Z]{2,8}$/).optional(),
+    level: z.number().int().min(1).max(7).optional(),
     advisorId: uuid.nullish(),
     departmentId: uuid.nullish(),
     admissionTerm: z.string().max(40).nullish(),
@@ -103,6 +106,7 @@ export const updateStudentSchema = z
 export const departmentSchema = z
   .object({
     code: z.string().regex(/^[A-Z]{2,8}$/),
+    facultyId: uuid.nullish(),
     nameAr: z.string().min(2).max(200),
     nameEn: z.string().min(2).max(200),
   })
@@ -118,8 +122,9 @@ export const departmentUpdateSchema = z
 export const courseListQuerySchema = z
   .object({
     search: z.string().max(100).optional(),
-    program: z.enum(['CS', 'IT', 'AI', 'DS']).optional(),
-    level: z.coerce.number().int().min(1).max(4).optional(),
+    program: z.string().regex(/^[A-Z]{2,8}$/).optional(),
+    facultyId: uuid.optional(),
+    level: z.coerce.number().int().min(1).max(7).optional(),
     active: z.enum(['true', 'false']).optional(),
     page,
     limit,
@@ -130,13 +135,14 @@ const roleEnum = z.enum(['compulsory', 'lab', 'project', 'field_training', 'sele
 
 export const createCourseSchema = z
   .object({
-    code: z.string().regex(/^[A-Z]{3}\d{4}$/),
+    code: z.string().regex(/^[A-Z]{2,6}\d{3,5}$/),
     nameAr: z.string().min(1).max(200),
     nameEn: z.string().min(1).max(200),
     credits: z.number().int().min(0).max(12),
     category: z.string().min(2).max(50),
     countsInGpa: z.boolean().optional(),
-    levelHint: z.number().int().min(1).max(4),
+    levelHint: z.number().int().min(1).max(7),
+    facultyId: uuid.nullish(),
     termHint: z.number().int().min(1).max(2),
     anomalyIds: z
       .array(z.string().regex(/^A-[A-Z]+-\d{2}$/))
@@ -152,7 +158,7 @@ export const createCourseSchema = z
       })
       .strict()
       .optional(),
-    roles: z.record(z.enum(['CS', 'IT', 'AI', 'DS']), roleEnum).optional(),
+    roles: z.record(z.string().regex(/^[A-Z]{2,8}$/), roleEnum).optional(),
   })
   .strict();
 

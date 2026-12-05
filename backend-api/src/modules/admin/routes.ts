@@ -82,6 +82,7 @@ adminRouter.patch(
   controller.updateStudent,
 );
 
+adminRouter.get('/faculties', controller.faculties);
 adminRouter.get('/departments', controller.departments);
 adminRouter.post('/departments', validate({ body: departmentSchema }), controller.createDepartment);
 adminRouter.patch(

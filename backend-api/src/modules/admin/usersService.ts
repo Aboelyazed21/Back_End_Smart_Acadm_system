@@ -6,6 +6,16 @@ import { mailer } from '../../integrations/mailer';
 import { toSafeUser, UserRow } from '../../utils/serializers';
 import { isValidEmailDomain, sanitizeText } from '../../utils/sanitize';
 import { env } from '../../config/env';
+import type { PoolClient } from 'pg';
+
+/** The faculty a department belongs to, so a new student or advisor inherits it. */
+async function facultyOfDepartment(client: PoolClient, departmentId: string | null): Promise<string | null> {
+  if (!departmentId) return null;
+  const row = await client.query<{ faculty_id: string }>('SELECT faculty_id FROM departments WHERE id = $1', [
+    departmentId,
+  ]);
+  return row.rows[0]?.faculty_id ?? null;
+}
 
 export async function listUsers(filters: {
   role?: string;
@@ -50,10 +60,11 @@ export interface CreateUserInput {
   isDemo?: boolean;
   student?: {
     studentCode: string;
-    program: 'CS' | 'IT' | 'AI' | 'DS';
+    program: string;
     level?: number;
     advisorId?: string | null;
     departmentId?: string | null;
+    facultyId?: string | null;
     admissionTerm?: string | null;
     cgpa?: number;
     passedCredits?: number;
@@ -61,6 +72,7 @@ export interface CreateUserInput {
   };
   advisor?: {
     departmentId?: string | null;
+    facultyId?: string | null;
     officeLocation?: string | null;
     maxStudents?: number;
   };
@@ -103,11 +115,13 @@ export async function createUser(
       )
     ).rows[0]!;
     if (input.role === 'student' && input.student) {
+      const studentFaculty =
+        input.student.facultyId ?? (await facultyOfDepartment(client, input.student.departmentId ?? null));
       await client.query(
         `INSERT INTO students
            (user_id, student_code, program, level, advisor_id, department_id, admission_term,
-            current_cgpa, passed_credits, transfer_credits)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+            current_cgpa, passed_credits, transfer_credits, faculty_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::uuid, 'a1d00000-0000-4000-8000-000000000001'::uuid))`,
         [
           user.id,
           input.student.studentCode,
@@ -119,18 +133,22 @@ export async function createUser(
           input.student.cgpa ?? 0,
           input.student.passedCredits ?? 0,
           input.student.transferCredits ?? 0,
+          studentFaculty,
         ],
       );
     }
     if (input.role === 'advisor' && input.advisor) {
+      const advisorFaculty =
+        input.advisor.facultyId ?? (await facultyOfDepartment(client, input.advisor.departmentId ?? null));
       await client.query(
-        `INSERT INTO advisors (user_id, department_id, office_location, max_students)
-         VALUES ($1,$2,$3,$4)`,
+        `INSERT INTO advisors (user_id, department_id, office_location, max_students, faculty_id)
+         VALUES ($1,$2,$3,$4,COALESCE($5::uuid, 'a1d00000-0000-4000-8000-000000000001'::uuid))`,
         [
           user.id,
           input.advisor.departmentId ?? null,
           input.advisor.officeLocation ? sanitizeText(input.advisor.officeLocation, 200) : null,
           input.advisor.maxStudents ?? 60,
+          advisorFaculty,
         ],
       );
     }

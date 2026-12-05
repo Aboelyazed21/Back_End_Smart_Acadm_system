@@ -3,23 +3,45 @@ import { many, one, withTransaction } from '../../config/db';
 import { writeAudit } from '../../utils/audit';
 import { sanitizeText } from '../../utils/sanitize';
 
-export async function listDepartments() {
+export async function listFaculties() {
   return many(
-    `SELECT d.id, d.code, d.name_ar, d.name_en, d.created_at,
+    `SELECT f.id, f.code, f.name_ar, f.name_en, f.active, f.created_at,
+            (SELECT count(*)::int FROM departments d WHERE d.faculty_id = f.id) AS department_count,
+            (SELECT count(*)::int FROM programs p WHERE p.faculty_id = f.id) AS program_count,
+            (SELECT count(*)::int FROM courses c WHERE c.faculty_id = f.id AND c.deleted_at IS NULL) AS course_count,
+            (SELECT count(*)::int FROM students s WHERE s.faculty_id = f.id) AS student_count,
+            (SELECT count(*)::int FROM advisors a WHERE a.faculty_id = f.id) AS advisor_count
+       FROM faculties f ORDER BY f.code`,
+  );
+}
+
+export async function listDepartments(facultyId?: string) {
+  return many(
+    `SELECT d.id, d.faculty_id, d.code, d.name_ar, d.name_en, d.created_at,
             (SELECT count(*)::int FROM students s WHERE s.department_id = d.id) AS student_count
-       FROM departments d ORDER BY d.code`,
+       FROM departments d
+      WHERE ($1::uuid IS NULL OR d.faculty_id = $1)
+      ORDER BY d.code`,
+    [facultyId ?? null],
   );
 }
 
 export async function createDepartment(
-  input: { code: string; nameAr: string; nameEn: string },
+  input: { code: string; nameAr: string; nameEn: string; facultyId?: string },
   actorId: string,
 ) {
-  const row = await one(`INSERT INTO departments (code, name_ar, name_en) VALUES ($1,$2,$3) RETURNING *`, [
-    input.code,
-    sanitizeText(input.nameAr, 200),
-    sanitizeText(input.nameEn, 200),
-  ]);
+  const nameAr = sanitizeText(input.nameAr, 200);
+  const nameEn = sanitizeText(input.nameEn, 200);
+  const row = input.facultyId
+    ? await one(
+        `INSERT INTO departments (code, name_ar, name_en, faculty_id) VALUES ($1,$2,$3,$4) RETURNING *`,
+        [input.code, nameAr, nameEn, input.facultyId],
+      )
+    : await one(`INSERT INTO departments (code, name_ar, name_en) VALUES ($1,$2,$3) RETURNING *`, [
+        input.code,
+        nameAr,
+        nameEn,
+      ]);
   await writeAudit({
     actorId,
     action: 'DEPARTMENT_CREATED',
@@ -60,11 +82,16 @@ export async function listStudents(filters: {
   level?: number;
   search?: string;
   atRisk?: boolean;
+  facultyId?: string;
   limit: number;
   offset: number;
 }) {
   const where: string[] = ['u.deleted_at IS NULL'];
   const params: unknown[] = [];
+  if (filters.facultyId) {
+    params.push(filters.facultyId);
+    where.push(`s.faculty_id = $${params.length}`);
+  }
   if (filters.program) {
     params.push(filters.program);
     where.push(`s.program = $${params.length}`);
@@ -86,7 +113,7 @@ export async function listStudents(filters: {
   params.push(filters.limit, filters.offset);
   const rows = await many(
     `SELECT s.id, s.student_code, s.program, s.level, s.current_cgpa, s.passed_credits,
-            s.transfer_credits, s.regular_semesters_completed, s.advisor_id, s.department_id,
+            s.transfer_credits, s.regular_semesters_completed, s.advisor_id, s.department_id, s.faculty_id,
             u.id AS user_id, u.full_name, u.email, u.status, u.phone
        FROM students s JOIN users u ON u.id = s.user_id ${clause}
       ORDER BY s.student_code LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -189,7 +216,7 @@ export async function updateStudent(studentId: string, patch: Record<string, unk
 
 const COURSE_SELECT = `
   SELECT c.id, c.code, c.name_ar, c.name_en, c.credits, c.category, c.counts_in_gpa,
-         c.level_hint, c.term_hint, c.anomaly_ids, c.active, c.deleted_at, c.created_at
+         c.level_hint, c.term_hint, c.anomaly_ids, c.active, c.deleted_at, c.created_at, c.faculty_id
     FROM courses c
 `;
 
@@ -198,11 +225,16 @@ export async function listCourses(filters: {
   program?: string;
   level?: number;
   active?: boolean;
+  facultyId?: string;
   limit: number;
   offset: number;
 }) {
   const where: string[] = ['c.deleted_at IS NULL'];
   const params: unknown[] = [];
+  if (filters.facultyId) {
+    params.push(filters.facultyId);
+    where.push(`c.faculty_id = $${params.length}`);
+  }
   if (filters.search) {
     params.push(`%${filters.search.replace(/[\\%_]/g, '\\$&')}%`);
     where.push(
@@ -267,8 +299,8 @@ export async function createCourse(input: Record<string, any>, actorId: string) 
     const course = (
       await client.query(
         `INSERT INTO courses
-           (code, name_ar, name_en, credits, category, counts_in_gpa, level_hint, term_hint, anomaly_ids)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+           (code, name_ar, name_en, credits, category, counts_in_gpa, level_hint, term_hint, anomaly_ids, faculty_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10::uuid, 'a1d00000-0000-4000-8000-000000000001'::uuid)) RETURNING *`,
         [
           input.code,
           sanitizeText(input.nameAr, 200),
@@ -279,6 +311,7 @@ export async function createCourse(input: Record<string, any>, actorId: string) 
           input.levelHint,
           input.termHint,
           JSON.stringify(input.anomalyIds ?? []),
+          input.facultyId ?? null,
         ],
       )
     ).rows[0]!;
@@ -286,8 +319,8 @@ export async function createCourse(input: Record<string, any>, actorId: string) 
       for (const code of input.prerequisites.allOf ?? []) {
         await client.query(
           `INSERT INTO course_prerequisites (course_id, type, required_course_id)
-           SELECT $1, 'prerequisite', id FROM courses WHERE code = $2`,
-          [course.id, code],
+           SELECT $1, 'prerequisite', id FROM courses WHERE code = $2 AND faculty_id = $3 AND deleted_at IS NULL`,
+          [course.id, code, course.faculty_id],
         );
       }
       if (input.prerequisites.minPassedCreditHours != null) {

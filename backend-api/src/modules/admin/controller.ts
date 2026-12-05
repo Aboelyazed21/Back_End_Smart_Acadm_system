@@ -81,6 +81,7 @@ export const studentsList = asyncHandler(async (req: Request, res: Response) => 
   const page = pageOf(req);
   const result = await academics.listStudents({
     program: req.query.program as string | undefined,
+    facultyId: req.query.facultyId as string | undefined,
     level: req.query.level ? Number(req.query.level) : undefined,
     search: req.query.search as string | undefined,
     atRisk: req.query.atRisk === 'true',
@@ -99,8 +100,12 @@ export const updateStudent = asyncHandler(async (req: Request, res: Response) =>
   res.json({ data: await academics.updateStudent(req.params.id!, req.body, req.user.id) });
 });
 
-export const departments = asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ data: await academics.listDepartments() });
+export const departments = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await academics.listDepartments(req.query.facultyId as string | undefined) });
+});
+
+export const faculties = asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ data: await academics.listFaculties() });
 });
 
 export const createDepartment = asyncHandler(async (req: Request, res: Response) => {
@@ -118,6 +123,7 @@ export const courses = asyncHandler(async (req: Request, res: Response) => {
   const result = await academics.listCourses({
     search: req.query.search as string | undefined,
     program: req.query.program as string | undefined,
+    facultyId: req.query.facultyId as string | undefined,
     level: req.query.level ? Number(req.query.level) : undefined,
     active: req.query.active === undefined ? undefined : req.query.active === 'true',
     limit: page.limit,
