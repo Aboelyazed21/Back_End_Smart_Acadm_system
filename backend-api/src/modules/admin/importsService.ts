@@ -200,15 +200,26 @@ export async function importTranscripts(file: Express.Multer.File | undefined, a
   const errors: RowError[] = [];
   let success = 0;
   const touchedStudents = new Set<string>();
-  const gradeRows = await many<{
+  type GradeRow = {
     letter: string;
     min_pct: string;
     max_pct_exclusive: string | null;
     points: string;
     counts_in_gpa: boolean;
     passed: boolean;
-  }>('SELECT * FROM grade_scale ORDER BY min_pct DESC');
-  const gradeByLetter = new Map(gradeRows.map((row) => [row.letter, row]));
+  };
+  // A grading scale belongs to a faculty, so it is loaded per student faculty and cached.
+  const gradeCache = new Map<string, Map<string, GradeRow>>();
+  const gradesForFaculty = async (facultyId: string): Promise<Map<string, GradeRow>> => {
+    const cached = gradeCache.get(facultyId);
+    if (cached) return cached;
+    const rows = await many<GradeRow>('SELECT * FROM grade_scale WHERE faculty_id = $1 ORDER BY min_pct DESC', [
+      facultyId,
+    ]);
+    const map = new Map(rows.map((row) => [row.letter, row]));
+    gradeCache.set(facultyId, map);
+    return map;
+  };
 
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!;
@@ -219,12 +230,13 @@ export async function importTranscripts(file: Express.Multer.File | undefined, a
       const academicYear = (row.academic_year ?? '').trim();
       const season = (row.season ?? '').trim().toLowerCase();
       if (!/^\d{6,15}$/.test(studentCode)) throw new Error('invalid student_code');
-      if (!/^[A-Z]{3}\d{4}$/.test(courseCode)) throw new Error('invalid course_code');
+      if (!/^[A-Z]{2,6}\d{3,5}$/.test(courseCode)) throw new Error('invalid course_code');
       if (!/^\d{4}-\d{4}$/.test(academicYear)) throw new Error('academic_year must be YYYY-YYYY');
       if (!SEASONS.has(season)) throw new Error('season must be fall, spring or summer');
-      const student = await one<{ id: string }>('SELECT id FROM students WHERE student_code = $1', [
-        studentCode,
-      ]);
+      const student = await one<{ id: string; faculty_id: string }>(
+        'SELECT id, faculty_id FROM students WHERE student_code = $1',
+        [studentCode],
+      );
       if (!student) throw new Error('unknown student_code');
       const course = await one<{
         id: string;
@@ -232,10 +244,11 @@ export async function importTranscripts(file: Express.Multer.File | undefined, a
         counts_in_gpa: boolean;
         level_hint: number;
       }>(
-        'SELECT id, credits, counts_in_gpa, level_hint FROM courses WHERE code = $1 AND deleted_at IS NULL',
-        [courseCode],
+        'SELECT id, credits, counts_in_gpa, level_hint FROM courses WHERE code = $1 AND faculty_id = $2 AND deleted_at IS NULL',
+        [courseCode, student.faculty_id],
       );
       if (!course) throw new Error(`unknown course_code ${courseCode}`);
+      const gradeByLetter = await gradesForFaculty(student.faculty_id);
       let letter = (row.grade_letter ?? '').trim().toUpperCase() || null;
       const percentage: number | null = row.percentage ? Number(row.percentage) : null;
       if (percentage !== null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100)) {
@@ -243,7 +256,7 @@ export async function importTranscripts(file: Express.Multer.File | undefined, a
       }
       if (letter && !gradeByLetter.has(letter)) throw new Error(`unknown grade letter ${letter}`);
       if (!letter && percentage !== null) {
-        const match = gradeRows.find((item) => {
+        const match = [...gradeByLetter.values()].find((item) => {
           const min = Number(item.min_pct);
           const max = item.max_pct_exclusive === null ? 100.0001 : Number(item.max_pct_exclusive);
           return percentage! >= min && percentage! < max;
