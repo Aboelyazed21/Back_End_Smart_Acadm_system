@@ -180,7 +180,7 @@ async function seedReference(client: PoolClient) {
   for (const dept of DEPARTMENTS) {
     await client.query(
       `INSERT INTO departments (code, name_ar, name_en) VALUES ($1,$2,$3)
-       ON CONFLICT (code) DO UPDATE SET name_ar = EXCLUDED.name_ar, name_en = EXCLUDED.name_en`,
+       ON CONFLICT (faculty_id, code) DO UPDATE SET name_ar = EXCLUDED.name_ar, name_en = EXCLUDED.name_en`,
       [dept.code, dept.ar, dept.en],
     );
   }
@@ -191,7 +191,7 @@ async function seedReference(client: PoolClient) {
       `INSERT INTO courses
          (code, name_ar, name_en, credits, category, counts_in_gpa, level_hint, term_hint, anomaly_ids)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (code) DO UPDATE SET
+       ON CONFLICT (faculty_id, code) WHERE deleted_at IS NULL DO UPDATE SET
          name_ar = EXCLUDED.name_ar, name_en = EXCLUDED.name_en, credits = EXCLUDED.credits,
          category = EXCLUDED.category, counts_in_gpa = EXCLUDED.counts_in_gpa,
          level_hint = EXCLUDED.level_hint, term_hint = EXCLUDED.term_hint,
