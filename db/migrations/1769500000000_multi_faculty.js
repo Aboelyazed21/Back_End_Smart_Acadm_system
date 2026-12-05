@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS faculties (
 );
 
 INSERT INTO faculties (id, code, name_ar, name_en)
-VALUES ('${AIDM_FACULTY_ID}', 'AIDM', 'كلية الحاسبات والمعلومات', 'Faculty of Computers and Information')
+VALUES ('${AIDM_FACULTY_ID}', 'AIDM', 'كلية الذكاء الاصطناعي وإدارة البيانات', 'Faculty of Artificial Intelligence and Data Management')
 ON CONFLICT (code) DO NOTHING;
 
 DO $$

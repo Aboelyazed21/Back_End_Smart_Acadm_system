@@ -1,0 +1,240 @@
+{
+  "notes": "SAMPLE DATA ONLY. This is a small made-up curriculum used to demonstrate that a second faculty can be loaded through the regulation template. It is not the official Faculty of Pharmacy regulation, and every course, credit and rule in it must be replaced with the approved regulation before any real use.",
+  "faculty": {
+    "code": "PHARM",
+    "nameAr": "كلية الصيدلة",
+    "nameEn": "Faculty of Pharmacy"
+  },
+  "departments": [
+    { "code": "PHC", "nameAr": "الكيمياء الصيدلانية", "nameEn": "Pharmaceutical Chemistry" },
+    { "code": "PHR", "nameAr": "الصيدلانيات", "nameEn": "Pharmaceutics" }
+  ],
+  "programs": [
+    {
+      "code": "PHARM",
+      "nameAr": "الصيدلة",
+      "nameEn": "Pharmacy",
+      "levels": 5,
+      "compulsory": [
+        "PHAR1101",
+        "PHAR1102",
+        "PHAR1103",
+        "PHAR1104",
+        "PHAR1201",
+        "PHAR1202",
+        "PHAR1203",
+        "PHAR2101",
+        "PHAR2102",
+        "PHAR2103",
+        "PHAR2201",
+        "PHAR2202",
+        "PHAR2203",
+        "PHAR3101",
+        "PHAR3102",
+        "PHAR3103"
+      ],
+      "labs": [],
+      "project": [],
+      "fieldTraining": null,
+      "selectedTopic": null,
+      "electivePool": null
+    }
+  ],
+  "gradeScale": [
+    { "letter": "A", "minPct": 90, "maxPctExclusive": null, "points": 4.0, "passed": true },
+    { "letter": "B", "minPct": 80, "maxPctExclusive": 90, "points": 3.0, "passed": true },
+    { "letter": "C", "minPct": 70, "maxPctExclusive": 80, "points": 2.0, "passed": true },
+    { "letter": "D", "minPct": 60, "maxPctExclusive": 70, "points": 1.0, "passed": true },
+    { "letter": "F", "minPct": 0, "maxPctExclusive": 60, "points": 0.0, "passed": false }
+  ],
+  "courses": [
+    {
+      "code": "PHAR1101",
+      "nameAr": "الكيمياء العضوية الصيدلانية ١",
+      "nameEn": "Pharmaceutical Organic Chemistry I",
+      "credits": 3,
+      "category": "faculty_chemistry",
+      "levelHint": 1,
+      "termHint": 1,
+      "prerequisites": { "allOf": [] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1102",
+      "nameAr": "الصيدلانيات ١",
+      "nameEn": "Pharmaceutics I",
+      "credits": 3,
+      "category": "faculty_pharmaceutics",
+      "levelHint": 1,
+      "termHint": 1,
+      "prerequisites": { "allOf": [] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1103",
+      "nameAr": "تشريح ووظائف أعضاء الإنسان",
+      "nameEn": "Human Anatomy and Physiology",
+      "credits": 3,
+      "category": "faculty_basic_sciences",
+      "levelHint": 1,
+      "termHint": 1,
+      "prerequisites": { "allOf": [] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1104",
+      "nameAr": "اللغة الإنجليزية للصيدلة",
+      "nameEn": "English for Pharmacy",
+      "credits": 2,
+      "category": "university_compulsory",
+      "levelHint": 1,
+      "termHint": 1,
+      "prerequisites": { "allOf": [] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1201",
+      "nameAr": "الكيمياء العضوية الصيدلانية ٢",
+      "nameEn": "Pharmaceutical Organic Chemistry II",
+      "credits": 3,
+      "category": "faculty_chemistry",
+      "levelHint": 1,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR1101"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1202",
+      "nameAr": "الصيدلانيات ٢",
+      "nameEn": "Pharmaceutics II",
+      "credits": 3,
+      "category": "faculty_pharmaceutics",
+      "levelHint": 1,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR1102"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR1203",
+      "nameAr": "الكيمياء الحيوية",
+      "nameEn": "Biochemistry",
+      "credits": 3,
+      "category": "faculty_basic_sciences",
+      "levelHint": 1,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR1103"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2101",
+      "nameAr": "الكيمياء التحليلية ١",
+      "nameEn": "Analytical Chemistry I",
+      "credits": 3,
+      "category": "faculty_chemistry",
+      "levelHint": 2,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR1201"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2102",
+      "nameAr": "الصيدلة الفيزيائية",
+      "nameEn": "Physical Pharmacy",
+      "credits": 3,
+      "category": "faculty_pharmaceutics",
+      "levelHint": 2,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR1202"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2103",
+      "nameAr": "الأحياء الدقيقة",
+      "nameEn": "Microbiology",
+      "credits": 3,
+      "category": "faculty_basic_sciences",
+      "levelHint": 2,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR1203"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2201",
+      "nameAr": "الكيمياء التحليلية ٢",
+      "nameEn": "Analytical Chemistry II",
+      "credits": 3,
+      "category": "faculty_chemistry",
+      "levelHint": 2,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR2101"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2202",
+      "nameAr": "الأشكال الصيدلية ١",
+      "nameEn": "Dosage Forms I",
+      "credits": 3,
+      "category": "faculty_pharmaceutics",
+      "levelHint": 2,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR2102"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR2203",
+      "nameAr": "علم الأدوية ١",
+      "nameEn": "Pharmacology I",
+      "credits": 3,
+      "category": "faculty_pharmacology",
+      "levelHint": 2,
+      "termHint": 2,
+      "prerequisites": { "allOf": ["PHAR2103"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR3101",
+      "nameAr": "علم الأدوية ٢",
+      "nameEn": "Pharmacology II",
+      "credits": 3,
+      "category": "faculty_pharmacology",
+      "levelHint": 3,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR2203"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR3102",
+      "nameAr": "الأشكال الصيدلية ٢",
+      "nameEn": "Dosage Forms II",
+      "credits": 3,
+      "category": "faculty_pharmaceutics",
+      "levelHint": 3,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR2202"] },
+      "roles": { "PHARM": "compulsory" }
+    },
+    {
+      "code": "PHAR3103",
+      "nameAr": "الكيمياء الصيدلانية ١",
+      "nameEn": "Pharmaceutical Chemistry I",
+      "credits": 3,
+      "category": "faculty_chemistry",
+      "levelHint": 3,
+      "termHint": 1,
+      "prerequisites": { "allOf": ["PHAR2201"] },
+      "roles": { "PHARM": "compulsory" }
+    }
+  ],
+  "policyChunks": [
+    {
+      "articleNo": "1",
+      "title": "نموذج فقط",
+      "text": "SAMPLE TEXT: this paragraph exists only to show that a faculty can carry its own policy text. Replace it with the approved regulation articles before use."
+    },
+    {
+      "articleNo": "2",
+      "title": "نموذج فقط",
+      "text": "SAMPLE TEXT: attendance and withdrawal rules for this faculty would be written here, copied from the approved regulation."
+    }
+  ]
+}

@@ -4,6 +4,8 @@ import { asyncHandler } from '../../utils/async';
 import { parsePage, paginated } from '../../utils/pagination';
 import { getEscalation, updateEscalation } from '../../services/escalations';
 import * as users from './usersService';
+import * as regulations from './regulationsService';
+import { categoryTotals, validateRegulation } from './regulationTemplate';
 import * as academics from './academicsService';
 import * as anomalyService from './anomaliesService';
 import * as analytics from './analyticsService';
@@ -389,4 +391,46 @@ export const importJob = asyncHandler(async (req: Request, res: Response) => {
 
 export const importJobErrors = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: await imports.jobErrors(req.params.id!) });
+});
+
+export const regulationVersions = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await regulations.listRegulationVersions(req.query.facultyId as string | undefined) });
+});
+
+export const regulationVersion = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await regulations.getRegulationVersion(req.params.id!) });
+});
+
+export const validateRegulationUpload = asyncHandler(async (req: Request, res: Response) => {
+  const result = validateRegulation(req.body.payload);
+  res.json({
+    data: {
+      ok: result.ok,
+      issues: result.issues,
+      summary: result.data
+        ? {
+            faculty: result.data.faculty.code,
+            departments: result.data.departments.length,
+            programs: result.data.programs.length,
+            courses: result.data.courses.length,
+            grades: result.data.gradeScale.length,
+            policyChunks: result.data.policyChunks.length,
+            categoryTotals: categoryTotals(result.data),
+          }
+        : null,
+    },
+  });
+});
+
+export const uploadRegulation = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) throw AppError.unauthorized();
+  const result = await regulations.createRegulationVersion(req.body, req.user.id);
+  res.status(result.ok ? 201 : 422).json({
+    data: { ok: result.ok, issues: result.issues, version: result.version },
+  });
+});
+
+export const approveRegulation = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) throw AppError.unauthorized();
+  res.json({ data: await regulations.approveRegulationVersion(req.params.id!, req.user.id) });
 });

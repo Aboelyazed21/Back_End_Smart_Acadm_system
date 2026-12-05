@@ -348,3 +348,16 @@ export const advisorUpdateSchema = z
 export const analyticsLimitSchema = z
   .object({ limit: z.coerce.number().int().min(1).max(100).optional() })
   .strict();
+
+export const regulationUploadSchema = z
+  .object({
+    payload: z.record(z.string(), z.unknown()),
+    sourceFilename: z.string().max(200).optional(),
+  })
+  .strict();
+
+export const regulationListQuerySchema = z
+  .object({
+    facultyId: uuid.optional(),
+  })
+  .strict();

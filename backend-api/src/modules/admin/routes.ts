@@ -32,6 +32,8 @@ import {
   offeringSchema,
   offeringUpdateSchema,
   paginationSchema,
+  regulationListQuerySchema,
+  regulationUploadSchema,
   prerequisiteIdParamSchema,
   prerequisiteSchema,
   ruleCodeParamSchema,
@@ -83,6 +85,11 @@ adminRouter.patch(
 );
 
 adminRouter.get('/faculties', controller.faculties);
+adminRouter.get('/regulations', validate({ query: regulationListQuerySchema }), controller.regulationVersions);
+adminRouter.post('/regulations/validate', validate({ body: regulationUploadSchema }), controller.validateRegulationUpload);
+adminRouter.post('/regulations', validate({ body: regulationUploadSchema }), controller.uploadRegulation);
+adminRouter.get('/regulations/:id', validate({ params: idParamSchema }), controller.regulationVersion);
+adminRouter.post('/regulations/:id/approve', validate({ params: idParamSchema }), controller.approveRegulation);
 adminRouter.get('/departments', controller.departments);
 adminRouter.post('/departments', validate({ body: departmentSchema }), controller.createDepartment);
 adminRouter.patch(

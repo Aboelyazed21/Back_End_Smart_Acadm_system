@@ -346,7 +346,7 @@ async function seedReference(client: PoolClient) {
     await client.query(
       `INSERT INTO grade_scale (letter, min_pct, max_pct_exclusive, points, counts_in_gpa, passed)
        VALUES ($1,$2,$3,$4,true,$5)
-       ON CONFLICT (letter) DO UPDATE SET min_pct = EXCLUDED.min_pct,
+       ON CONFLICT (faculty_id, letter) DO UPDATE SET min_pct = EXCLUDED.min_pct,
          max_pct_exclusive = EXCLUDED.max_pct_exclusive, points = EXCLUDED.points,
          counts_in_gpa = EXCLUDED.counts_in_gpa, passed = EXCLUDED.passed`,
       [grade.letter, grade.min_pct, grade.max_pct_exclusive ?? null, grade.points, grade.letter !== 'F'],
@@ -359,7 +359,7 @@ async function seedReference(client: PoolClient) {
       `INSERT INTO regulation_rules
          (rule_code, article_no, clause_no, page_no, title_ar, title_en, summary_ar, summary_en, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'active')
-       ON CONFLICT (rule_code) DO UPDATE SET
+       ON CONFLICT (faculty_id, rule_code) DO UPDATE SET
          article_no = EXCLUDED.article_no, clause_no = EXCLUDED.clause_no,
          page_no = EXCLUDED.page_no, title_ar = EXCLUDED.title_ar,
          summary_ar = EXCLUDED.summary_ar, summary_en = EXCLUDED.summary_en`,
