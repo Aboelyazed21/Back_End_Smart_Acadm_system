@@ -112,7 +112,7 @@ export async function evaluateCourse(
 ): Promise<EligibilityResult> {
   const [record, offerings, resolved] = await Promise.all([
     buildStudentRecord(student, term),
-    loadOfferings(term),
+    loadOfferings(term, student.faculty_id),
     resolvedAnomalyIds(),
   ]);
   const response = await engineClient.eligibility<{
@@ -147,7 +147,7 @@ export async function evaluateBulk(
 ): Promise<BulkEligibilityResult> {
   const [record, offerings, resolved] = await Promise.all([
     buildStudentRecord(student, term),
-    loadOfferings(term),
+    loadOfferings(term, student.faculty_id),
     resolvedAnomalyIds(),
   ]);
   const response = await engineClient.bulkEligibility<{
@@ -224,7 +224,7 @@ export async function generateDraftPlan(
 ) {
   const [record, offerings, resolved] = await Promise.all([
     buildStudentRecord(student, term),
-    loadOfferings(term),
+    loadOfferings(term, student.faculty_id),
     resolvedAnomalyIds(),
   ]);
   const plan = await engineClient.plan<EnginePlan>({

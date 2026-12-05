@@ -6,7 +6,8 @@ export interface StudentRow {
   id: string;
   user_id: string;
   student_code: string;
-  program: 'CS' | 'IT' | 'AI' | 'DS';
+  program: string;
+  faculty_id: string;
   level: number;
   department_id: string | null;
   advisor_id: string | null;
@@ -26,7 +27,7 @@ export interface StudentRow {
 }
 
 export const STUDENT_SELECT = `
-  SELECT s.id, s.user_id, s.student_code, s.program, s.level, s.department_id,
+  SELECT s.id, s.user_id, s.student_code, s.program, s.faculty_id, s.level, s.department_id,
          s.advisor_id, s.admission_term, s.current_cgpa, s.passed_credits,
          s.transfer_credits, s.regular_semesters_completed, s.created_at,
          u.status, u.full_name, u.email, u.must_change_password, u.is_demo,
@@ -269,7 +270,11 @@ export interface OfferingPayload {
   exam: { date: string; start: string; end: string } | null;
 }
 
-export async function loadOfferings(term: Term): Promise<OfferingPayload[]> {
+/**
+ * Offerings for a term. A faculty's offerings are its own: pass the student's or
+ * advisor's faculty so one faculty's timetable never leaks into another's.
+ */
+export async function loadOfferings(term: Term, facultyId?: string | null): Promise<OfferingPayload[]> {
   const rows = await many<{
     code: string;
     enrolled_count: number;
@@ -291,8 +296,9 @@ export async function loadOfferings(term: Term): Promise<OfferingPayload[]> {
        LEFT JOIN meeting_times m ON m.offering_id = o.id
        LEFT JOIN exams x ON x.offering_id = o.id AND x.exam_type = 'final'
       WHERE o.academic_year = $1 AND o.season = $2
+        AND ($3::uuid IS NULL OR c.faculty_id = $3)
       ORDER BY c.code, m.day, m.start_time`,
-    [term.academicYear, term.season],
+    [term.academicYear, term.season, facultyId ?? null],
   );
   const map = new Map<string, OfferingPayload>();
   for (const row of rows) {

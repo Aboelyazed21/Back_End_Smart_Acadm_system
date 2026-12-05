@@ -453,8 +453,8 @@ export async function studentByCode(code: string) {
   return one<StudentRow>(`${STUDENT_SELECT} WHERE s.student_code = $1`, [code]);
 }
 
-export async function offeringsFor(term: Term) {
-  return loadOfferings(term);
+export async function offeringsFor(term: Term, facultyId?: string | null) {
+  return loadOfferings(term, facultyId);
 }
 
 export async function resolvedFor() {
