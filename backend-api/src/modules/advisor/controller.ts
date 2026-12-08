@@ -17,7 +17,7 @@ export const dashboard = asyncHandler(async (req: Request, res: Response) => {
 
 export const students = asyncHandler(async (req: Request, res: Response) => {
   const advisor = await currentAdvisor(req);
-  const page = parsePage(req.query as Record<string, unknown>);
+  const page = parsePage(req.query as Record<string, unknown>, 20, 200);
   const result = await service.listStudents(advisor, {
     search: req.query.search as string | undefined,
     page: page.page,
@@ -156,7 +156,7 @@ export const updateEscalationById = asyncHandler(async (req: Request, res: Respo
 
 export const myStudentsForLookup = asyncHandler(async (req: Request, res: Response) => {
   const advisor = await currentAdvisor(req);
-  const page = parsePage(req.query as Record<string, unknown>);
+  const page = parsePage(req.query as Record<string, unknown>, 20, 200);
   const result = await service.listStudents(advisor, {
     page: page.page,
     limit: page.limit,
