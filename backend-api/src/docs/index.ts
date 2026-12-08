@@ -36,7 +36,7 @@ const SWAGGER_HTML = `<!doctype html>
     <style>
       html { box-sizing: border-box; overflow-y: scroll; }
       *, *::before, *::after { box-sizing: inherit; }
-      body { margin: 0; background: #fafafa; }
+      body { margin: 0; background: #F1F4FA; color: #0F172A; }
       .swagger-ui .topbar { display: none; }
     </style>
   </head>
