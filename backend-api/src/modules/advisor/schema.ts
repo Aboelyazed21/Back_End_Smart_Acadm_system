@@ -15,7 +15,8 @@ export const studentListQuerySchema = z
   .object({
     search: z.string().max(100).optional(),
     page: z.coerce.number().int().min(1).optional(),
-    limit: z.coerce.number().int().min(1).max(100).optional(),
+    // 200 matches what the advisor registration page asks for when it fills its student picker.
+    limit: z.coerce.number().int().min(1).max(200).optional(),
   })
   .strict();
 
