@@ -22,6 +22,11 @@ function getTransporter(): Transporter {
       port: env.SMTP_PORT,
       secure: env.SMTP_SECURE,
       ignoreTLS: env.NODE_ENV !== 'production',
+      // A host that silently drops the SMTP ports must fail fast instead of
+      // holding a socket open until the request times out.
+      connectionTimeout: SEND_TIMEOUT_MS,
+      greetingTimeout: SEND_TIMEOUT_MS,
+      socketTimeout: SEND_TIMEOUT_MS,
       auth:
         process.env.SMTP_USER && process.env.SMTP_PASSWORD
           ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
@@ -31,13 +36,23 @@ function getTransporter(): Transporter {
   return transporter;
 }
 
+/** Hard ceiling on one delivery attempt, connection included. */
+const SEND_TIMEOUT_MS = 5000;
+
 async function send(to: string, subject: string, text: string): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await getTransporter().sendMail({ from: env.SMTP_FROM, to, subject, text });
+    const attempt = getTransporter().sendMail({ from: env.SMTP_FROM, to, subject, text });
+    const ceiling = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`email delivery exceeded ${SEND_TIMEOUT_MS}ms`)), SEND_TIMEOUT_MS);
+    });
+    await Promise.race([attempt, ceiling]);
   } catch (error) {
     // Mail failure must not leak whether an account exists, and must not break
     // the request. Log without the recipient address.
     logger.error({ err: error, subject }, 'email delivery failed');
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

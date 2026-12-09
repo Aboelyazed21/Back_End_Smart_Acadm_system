@@ -364,7 +364,11 @@ export async function forgotPassword(email: string, req: Request): Promise<void>
     [user.id, sha256(`${user.id}:${code}`), String(env.RESET_CODE_TTL_MINUTES)],
   );
   // The code itself is never logged, never audited and never stored in clear.
-  await sendPasswordResetCode(user.email, code, env.RESET_CODE_TTL_MINUTES);
+  // Delivery must not hold the request open: a mail path that hangs used to
+  // turn this endpoint into a 20-second 503 instead of the uniform answer.
+  void sendPasswordResetCode(user.email, code, env.RESET_CODE_TTL_MINUTES).catch((error) => {
+    logger.error({ err: error }, 'password reset code delivery failed');
+  });
   await writeAudit({
     actorId: user.id,
     action: 'PASSWORD_RESET_REQUESTED',
