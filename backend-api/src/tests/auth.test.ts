@@ -275,19 +275,47 @@ describe('authentication', () => {
       .expect(400);
   });
 
-  it('locks an account after five failed attempts', async () => {
+  it('counts down attempts, then locks the account with a retry time', async () => {
     const email = 'test-lock@bua.edu.eg';
     await createTestUser(email);
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      await request(app).post('/api/auth/login').send({ email, password: 'WrongPassword!1' }).expect(401);
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const response = await request(app)
+        .post('/api/auth/login')
+        .send({ email, password: 'WrongPassword!1' })
+        .expect(401);
+      expect(response.body.error.details.attemptsRemaining).toBe(5 - attempt);
     }
-    await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(401);
-    const row = await one<{ locked_until: Date | null; failed_login_attempts: number }>(
-      'SELECT locked_until, failed_login_attempts FROM users WHERE email = $1',
-      [email],
-    );
-    expect(row?.failed_login_attempts).toBe(5);
-    expect(row?.locked_until?.getTime()).toBeGreaterThan(Date.now());
+    const locked = await request(app)
+      .post('/api/auth/login')
+      .send({ email, password: 'WrongPassword!1' })
+      .expect(423);
+    expect(locked.body.error.code).toBe('ACCOUNT_LOCKED');
+    expect(locked.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
+    // The right password does not get through while locked.
+    await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(423);
+  });
+
+  it('treats an unknown email exactly like a real one', async () => {
+    const email = 'nobody-here@bua.edu.eg';
+    const first = await request(app).post('/api/auth/login').send({ email, password: 'x' }).expect(401);
+    expect(first.body.error.details.attemptsRemaining).toBe(4);
+  });
+
+  it('forgets failures once the window has passed and clears them on success', async () => {
+    const email = 'test-window@bua.edu.eg';
+    await createTestUser(email);
+    await request(app).post('/api/auth/login').send({ email, password: 'WrongPassword!1' }).expect(401);
+    await query(`UPDATE login_attempts SET window_start = now() - interval '16 minutes' WHERE email_hash = $1`, [
+      sha256(email),
+    ]);
+    const again = await request(app)
+      .post('/api/auth/login')
+      .send({ email, password: 'WrongPassword!1' })
+      .expect(401);
+    expect(again.body.error.details.attemptsRemaining).toBe(4);
+    await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
+    const row = await one('SELECT 1 FROM login_attempts WHERE email_hash = $1', [sha256(email)]);
+    expect(row).toBeNull();
   });
 
   it('records authentication audit events without secrets', async () => {

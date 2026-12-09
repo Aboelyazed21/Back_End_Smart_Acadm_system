@@ -14,6 +14,7 @@ import { logger } from '../../config/logger';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+const ATTEMPT_WINDOW_MINUTES = 15;
 
 interface UserWithHash extends UserRow {
   password_hash: string;
@@ -78,65 +79,90 @@ async function revokeFamily(familyId: string, reason: string): Promise<void> {
   logger.warn({ familyId, reason }, 'refresh token family revoked');
 }
 
+interface AttemptRow {
+  failures: number;
+  window_start: Date;
+  locked_until: Date | null;
+}
+
+function lockedError(lockedUntil: Date): AppError {
+  const retryAfterSeconds = Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 1000));
+  return new AppError(423, 'ACCOUNT_LOCKED', 'Too many failed attempts', { retryAfterSeconds });
+}
+
 export async function login(email: string, password: string, req: Request, res: Response) {
   const normalized = email.trim().toLowerCase();
+  const emailHash = sha256(normalized);
+  const now = Date.now();
+
+  // Same bookkeeping for every email, real or not, so the answer never says
+  // which accounts exist.
+  const attempt = await one<AttemptRow>(
+    `SELECT failures, window_start, locked_until FROM login_attempts WHERE email_hash = $1`,
+    [emailHash],
+  );
+  if (attempt?.locked_until && attempt.locked_until.getTime() > now) {
+    throw lockedError(attempt.locked_until);
+  }
+  const windowOpen =
+    attempt !== null &&
+    attempt.locked_until === null &&
+    now - attempt.window_start.getTime() < ATTEMPT_WINDOW_MINUTES * 60_000;
+  const priorFailures = windowOpen && attempt ? attempt.failures : 0;
+
   const user = await one<UserWithHash>(`SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL`, [
     normalized,
   ]);
-  const generic = AppError.unauthorized('Invalid email or password');
-  if (!user) {
+  const valid =
+    user !== null && user.status === 'active' ? await verifyPassword(user.password_hash, password) : false;
+
+  if (!valid) {
+    const failures = priorFailures + 1;
+    const locking = failures >= MAX_FAILED_ATTEMPTS;
+    const saved = await one<{ locked_until: Date | null }>(
+      `INSERT INTO login_attempts (email_hash, failures, window_start, locked_until, updated_at)
+       VALUES ($1, $2, now(), CASE WHEN $3::boolean THEN now() + ($4::text || ' minutes')::interval END, now())
+       ON CONFLICT (email_hash) DO UPDATE SET
+         failures = $2,
+         window_start = CASE WHEN $5::boolean THEN login_attempts.window_start ELSE now() END,
+         locked_until = CASE WHEN $3::boolean THEN now() + ($4::text || ' minutes')::interval END,
+         updated_at = now()
+       RETURNING locked_until`,
+      [emailHash, failures, locking, String(LOCK_MINUTES), priorFailures > 0],
+    );
     await writeAudit({
-      actorId: null,
+      actorId: user?.id ?? null,
       action: 'LOGIN_FAILED',
       entityType: 'auth',
+      entityId: user?.id,
       ip: req.ip ?? null,
       userAgent: req.headers['user-agent'] ?? null,
       correlationId: req.correlationId,
-      after: { emailDomain: normalized.split('@')[1] ?? 'unknown' },
+      after: user ? { attempts: failures } : { emailDomain: normalized.split('@')[1] ?? 'unknown' },
     });
-    throw generic;
-  }
-  if (user.status !== 'active') throw generic;
-  if (user.locked_until && user.locked_until.getTime() > Date.now()) {
-    throw generic;
-  }
-  const valid = await verifyPassword(user.password_hash, password);
-  if (!valid) {
-    const attempts = user.failed_login_attempts + 1;
-    await query(
-      `UPDATE users SET failed_login_attempts = $2,
-         locked_until = CASE WHEN $2 >= $3::int
-           THEN now() + ($4::text || ' minutes')::interval ELSE locked_until END
-       WHERE id = $1`,
-      [user.id, attempts, MAX_FAILED_ATTEMPTS, String(LOCK_MINUTES)],
-    );
-    await writeAudit({
-      actorId: user.id,
-      action: 'LOGIN_FAILED',
-      entityType: 'auth',
-      entityId: user.id,
-      ip: req.ip ?? null,
-      correlationId: req.correlationId,
-      after: { attempts },
+    if (locking && saved?.locked_until) throw lockedError(saved.locked_until);
+    throw new AppError(401, 'UNAUTHORIZED', 'Invalid email or password', {
+      attemptsRemaining: MAX_FAILED_ATTEMPTS - failures,
     });
-    throw generic;
   }
+  const account = user as UserWithHash;
+  await query(`DELETE FROM login_attempts WHERE email_hash = $1`, [emailHash]);
   await query(
     `UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = now()
       WHERE id = $1`,
-    [user.id],
+    [account.id],
   );
-  const session = await issueSession(user, req, res);
+  const session = await issueSession(account, req, res);
   await writeAudit({
-    actorId: user.id,
+    actorId: account.id,
     action: 'LOGIN_SUCCESS',
     entityType: 'auth',
-    entityId: user.id,
+    entityId: account.id,
     ip: req.ip ?? null,
     correlationId: req.correlationId,
   });
   return {
-    user: toSafeUser(user),
+    user: toSafeUser(account),
     accessToken: session.accessToken,
     expiresIn: session.expiresIn,
     csrfToken: res.locals.csrfToken,

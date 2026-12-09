@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middlewares/auth';
-import { authLimiter } from '../../middlewares/rateLimit';
+import { authLimiter, loginLimiter } from '../../middlewares/rateLimit';
 import { validate } from '../../middlewares/validate';
 import * as controller from './controller';
 import {
@@ -14,7 +14,7 @@ import {
 export const authRouter = Router();
 
 authRouter.get('/csrf', controller.csrf);
-authRouter.post('/login', authLimiter, validate({ body: loginSchema }), controller.login);
+authRouter.post('/login', loginLimiter, validate({ body: loginSchema }), controller.login);
 authRouter.post('/refresh', authLimiter, controller.refresh);
 authRouter.post('/logout', requireAuth, controller.logout);
 authRouter.post('/logout-all', requireAuth, controller.logoutAll);

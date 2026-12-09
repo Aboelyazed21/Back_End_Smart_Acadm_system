@@ -40,6 +40,20 @@ export const authLimiter = rateLimit(
   base({ windowMs: 15 * 60_000, limit: env.AUTH_RATE_LIMIT_MAX, identifier: 'auth' }),
 );
 
+/**
+ * Sign-in has its own, wider per-IP budget so a campus lab behind one address
+ * does not lock itself out. The per-account lock in the auth service is what
+ * protects an individual account; this one only protects the server.
+ */
+export const LOGIN_RATE_LIMIT_MIN = 30;
+export const loginLimiter = rateLimit(
+  base({
+    windowMs: 15 * 60_000,
+    limit: Math.max(env.AUTH_RATE_LIMIT_MAX, LOGIN_RATE_LIMIT_MIN),
+    identifier: 'login',
+  }),
+);
+
 export const chatLimiter = rateLimit(
   base({ windowMs: 60_000, limit: env.CHAT_RATE_LIMIT_MAX, identifier: 'chat' }),
 );
