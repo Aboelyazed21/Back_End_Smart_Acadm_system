@@ -3,8 +3,12 @@ import { mailer } from '../integrations/mailer';
 import { AppError } from '../utils/errors';
 import { notify } from './escalations';
 
-export async function sendPasswordReset(email: string, token: string): Promise<void> {
-  await mailer.sendPasswordReset(email, token);
+export async function sendPasswordResetCode(
+  email: string,
+  code: string,
+  ttlMinutes: number,
+): Promise<void> {
+  await mailer.sendPasswordResetCode(email, code, ttlMinutes);
 }
 
 export async function listNotifications(userId: string, onlyUnread: boolean, limit: number, offset: number) {

@@ -18,6 +18,12 @@ const schema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+  /** Password-reset code lifetime in minutes. */
+  RESET_CODE_TTL_MINUTES: z.coerce.number().int().min(5).max(30).default(10),
+  /** Wrong-code attempts allowed per code before it is burned. */
+  RESET_CODE_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
+  /** Codes a single account may request per hour. */
+  RESET_CODE_MAX_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
   ENGINE_URL: z.string().url().default('http://rule-engine:8000'),
   ENGINE_SERVICE_TOKEN: z.string().min(16),
   ENGINE_HMAC_SECRET: z.string().optional().default(''),

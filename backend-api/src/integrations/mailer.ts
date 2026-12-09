@@ -42,13 +42,13 @@ async function send(to: string, subject: string, text: string): Promise<void> {
 }
 
 export const mailer = {
-  sendPasswordReset: (to: string, token: string) =>
+  sendPasswordResetCode: (to: string, code: string, ttlMinutes: number) =>
     send(
       to,
-      'Smart Academic Advisor - password reset',
-      `Use the following link within ${env.RESET_TOKEN_TTL_MINUTES} minutes:\n` +
-        `${env.APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}\n` +
-        'If you did not request this, ignore this message.',
+      'Smart Academic Advisor - password reset code',
+      `Your password reset code is ${code}\n` +
+        `It expires in ${ttlMinutes} minutes and can be used once.\n` +
+        'If you did not request it, ignore this message; your password stays unchanged.',
     ),
   sendEscalation: (to: string, ticketNo: string) =>
     send(

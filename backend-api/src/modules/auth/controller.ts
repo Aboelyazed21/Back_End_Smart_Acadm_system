@@ -38,11 +38,11 @@ export const changePassword = asyncHandler(async (req: Request, res: Response) =
 
 export const forgotPassword = asyncHandler(async (req: Request, res: Response) => {
   await service.forgotPassword(req.body.email, req);
-  res.json({ message: 'If the account exists, a reset link has been sent.' });
+  res.json({ message: 'If the account exists, a reset code has been sent.' });
 });
 
 export const resetPassword = asyncHandler(async (req: Request, res: Response) => {
-  await service.resetPassword(req.body.token, req.body.newPassword, req);
+  await service.resetPassword(req.body.email, req.body.code, req.body.newPassword, req);
   res.status(204).send();
 });
 

@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Request, Response } from 'express';
 import { env, isProduction } from '../../config/env';
 import { many, one, query } from '../../config/db';
 import { signAccessToken } from '../../middlewares/auth';
 import { AppError } from '../../utils/errors';
 import { hashPassword, verifyPassword, validatePasswordPolicy } from '../../utils/password';
-import { hashRefreshToken, randomToken, sha256 } from '../../utils/crypto';
+import { hashRefreshToken, randomToken, safeEqual, sha256 } from '../../utils/crypto';
 import { toSafeUser, UserRow } from '../../utils/serializers';
 import { writeAudit } from '../../utils/audit';
 import { issueCsrfToken } from '../../middlewares/csrf';
-import { sendPasswordReset } from '../../services/notifications';
+import { sendPasswordResetCode } from '../../services/notifications';
 import { logger } from '../../config/logger';
 
 const MAX_FAILED_ATTEMPTS = 5;
@@ -343,14 +343,28 @@ export async function forgotPassword(email: string, req: Request): Promise<void>
     // Uniform response; do not reveal account existence.
     return;
   }
-  const token = randomToken(32);
+
+  // Per-account throttle. Without it one person can flood a mailbox and, worse,
+  // keep replacing the code the real owner is trying to type.
+  const recent = await one<{ count: string }>(
+    `SELECT count(*)::text AS count FROM password_resets
+      WHERE user_id = $1 AND created_at > now() - interval '1 hour'`,
+    [user.id],
+  );
+  if (Number(recent?.count ?? 0) >= env.RESET_CODE_MAX_PER_HOUR) {
+    return; // same response as a real send; nothing reveals the throttle
+  }
+
+  // Cryptographically random 6 digits, zero padded.
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await query(`UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [user.id]);
   await query(
-    `INSERT INTO password_resets (user_id, token_hash, expires_at)
-     VALUES ($1, $2, now() + ($3 || ' minutes')::interval)`,
-    [user.id, sha256(token), String(env.RESET_TOKEN_TTL_MINUTES)],
+    `INSERT INTO password_resets (user_id, token_hash, code_hash, expires_at)
+     VALUES ($1, NULL, $2, now() + ($3 || ' minutes')::interval)`,
+    [user.id, sha256(`${user.id}:${code}`), String(env.RESET_CODE_TTL_MINUTES)],
   );
-  await sendPasswordReset(user.email, token);
+  // The code itself is never logged, never audited and never stored in clear.
+  await sendPasswordResetCode(user.email, code, env.RESET_CODE_TTL_MINUTES);
   await writeAudit({
     actorId: user.id,
     action: 'PASSWORD_RESET_REQUESTED',
@@ -361,28 +375,66 @@ export async function forgotPassword(email: string, req: Request): Promise<void>
   });
 }
 
-export async function resetPassword(token: string, newPassword: string, req: Request): Promise<void> {
-  const row = await one<{ id: string; user_id: string }>(
-    `SELECT id, user_id FROM password_resets
-      WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()`,
-    [sha256(token)],
+export async function resetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+  req: Request,
+): Promise<void> {
+  const normalized = email.trim().toLowerCase();
+  // One error for "no such account", "no live code", "wrong code" and "burned
+  // code", so the endpoint never says which accounts exist or which code was
+  // close.
+  const invalid = () => AppError.badRequest('INVALID_RESET_CODE', 'That code is invalid or has expired');
+
+  const user = await one<{ id: string; email: string; status: string }>(
+    'SELECT id, email, status FROM users WHERE email = $1 AND deleted_at IS NULL',
+    [normalized],
   );
-  if (!row) throw AppError.badRequest('INVALID_RESET_TOKEN', 'Reset link is invalid or expired');
+  if (!user || user.status !== 'active') throw invalid();
+
+  const row = await one<{ id: string; code_hash: string | null; attempts: number }>(
+    `SELECT id, code_hash, attempts FROM password_resets
+      WHERE user_id = $1 AND used_at IS NULL AND expires_at > now() AND code_hash IS NOT NULL
+      ORDER BY created_at DESC LIMIT 1`,
+    [user.id],
+  );
+  if (!row || !row.code_hash) throw invalid();
+
+  if (row.attempts >= env.RESET_CODE_MAX_ATTEMPTS) {
+    await query(`UPDATE password_resets SET used_at = now() WHERE id = $1`, [row.id]);
+    throw invalid();
+  }
+
+  const matches = safeEqual(row.code_hash, sha256(`${user.id}:${code}`));
+  if (!matches) {
+    const attempts = row.attempts + 1;
+    const burn = attempts >= env.RESET_CODE_MAX_ATTEMPTS;
+    await query(
+      `UPDATE password_resets
+          SET attempts = $2,
+              used_at = CASE WHEN $3 THEN now() ELSE used_at END
+        WHERE id = $1`,
+      [row.id, attempts, burn],
+    );
+    throw invalid();
+  }
+
   validatePasswordPolicy(newPassword);
   const hash = await hashPassword(newPassword);
   await query(`UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1`, [
-    row.user_id,
+    user.id,
     hash,
   ]);
   await query(`UPDATE password_resets SET used_at = now() WHERE id = $1`, [row.id]);
   await query(`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, [
-    row.user_id,
+    user.id,
   ]);
   await writeAudit({
-    actorId: row.user_id,
+    actorId: user.id,
     action: 'PASSWORD_RESET_COMPLETED',
     entityType: 'user',
-    entityId: row.user_id,
+    entityId: user.id,
     ip: req.ip ?? null,
     correlationId: req.correlationId,
   });
